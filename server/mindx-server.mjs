@@ -30,9 +30,11 @@ app.get("/api/health", (req, res) => {
 app.post("/api/orders", async (req, res) => {
   try {
     const {
+      orderCode: rawOrderCode,
       customer,
       items,
       total,
+      depositAmount = 0,
       paymentMethod,
     } = req.body;
 
@@ -42,7 +44,7 @@ app.post("/api/orders", async (req, res) => {
     if (
       !name ||
       !["dinein", "takeaway"].includes(serving) ||
-      !["counter", "qr"].includes(paymentMethod) ||
+      !["counter", "qr", "cod"].includes(paymentMethod) ||
       !Array.isArray(items) ||
       items.length === 0 ||
       !Number.isSafeInteger(total) ||
@@ -54,19 +56,24 @@ app.post("/api/orders", async (req, res) => {
     }
 
     // Máy chủ tạo mã đơn
+    const clientOrderCode =
+      typeof rawOrderCode === "string" ? rawOrderCode.trim().slice(0, 32) : "";
     const orderCode =
+      clientOrderCode ||
       "TANCA" +
-      Date.now().toString(36).toUpperCase() +
-      randomBytes(3).toString("hex").toUpperCase();
+        Date.now().toString(36).toUpperCase() +
+        randomBytes(3).toString("hex").toUpperCase();
 
     // Dữ liệu theo resource order đã tạo
     const order = {
       orderCode,
       customerName: name,
       phone: customer.phone?.trim() || "",
+      address: customer.address?.trim() || "",
       servingType: serving,
       items,
       total,
+      depositAmount: Number.isSafeInteger(depositAmount) ? depositAmount : 0,
       paymentMethod,
       paymentStatus: "pending",
       orderStatus: "new",

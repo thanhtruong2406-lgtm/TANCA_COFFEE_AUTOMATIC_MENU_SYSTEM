@@ -10,7 +10,11 @@ const NAV_ITEMS = [
 
 function Header({ activePage, onNavigate, onOpenBasket, basketCount = 0 }) {
   return (
-    <header className="fixed inset-x-0 top-0 z-40 px-3 pt-3 sm:px-6 sm:pt-4">
+    <header
+      className={`${
+        activePage === "checkout" ? "absolute" : "fixed"
+      } inset-x-0 top-0 z-40 px-3 pt-3 sm:px-6 sm:pt-4`}
+    >
       <div className="mx-auto flex max-w-6xl items-center justify-between rounded-2xl border border-brown/10 bg-[#FBF6EE]/90 px-4 py-2.5 shadow-lg shadow-brown/10 backdrop-blur-md sm:px-7 sm:py-3">
         {
           // logo

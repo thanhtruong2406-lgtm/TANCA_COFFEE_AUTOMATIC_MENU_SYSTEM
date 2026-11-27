@@ -1,16 +1,29 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
 
 const formatPrice = (value) => `${value.toLocaleString("vi-VN")} đ`;
 
 function AddToCart({ totalPrice = 0, accentColor = "#5C7644", onAdd }) {
   const [addedFeedback, setAddedFeedback] = useState(false);
+  const timerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+      }
+    };
+  }, []);
 
   const handleClick = () => {
     onAdd?.();
     setAddedFeedback(true);
-    setTimeout(() => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+    }
+    timerRef.current = setTimeout(() => {
       setAddedFeedback(false);
+      timerRef.current = null;
     }, 1200);
   };
 

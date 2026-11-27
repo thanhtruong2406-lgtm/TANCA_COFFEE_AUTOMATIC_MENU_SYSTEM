@@ -1,36 +1,37 @@
-
 import { useMemo, useState } from "react";
 
+const formatVND = (value) =>
+  new Intl.NumberFormat("vi-VN", {
+    style: "currency",
+    currency: "VND",
+  }).format(Number.isFinite(value) ? value : 0);
+
 // Hiển thị mã VietQR theo tổng tiền của giỏ hàng
-function PaymentQR({ amount, orderCode }) {
-  const [imageError, setImageError] = useState(false);
+function PaymentQR({ amount, fullAmount, isDeposit = false, orderCode }) {
+  const [failedQrUrl, setFailedQrUrl] = useState("");
 
   // Thông tin tài khoản nhận tiền của quán
   const bankId = import.meta.env.VITE_TANCA_BANK_ID;
   const accountNo = import.meta.env.VITE_TANCA_BANK_ACCOUNT;
   const accountName = import.meta.env.VITE_TANCA_BANK_NAME;
 
-  // Mã tạm để thử nghiệm frontend.
-  // Khi có backend, sử dụng mã đơn do server tạo.
   const [temporaryCode] = useState(
     () => `TANCA${Date.now().toString(36).toUpperCase()}`
   );
 
   const transferNote = String(
-    orderCode || temporaryCode
+    orderCode ? `TANCA ${orderCode}` : temporaryCode
   )
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, "")
     .slice(0, 50);
 
   const total = Number(amount);
+  const fullTotal = Number(fullAmount ?? amount);
+  const remainingAmount = Math.max(0, fullTotal - total);
 
-  const isConfigured = Boolean(
-    bankId && accountNo && accountName
-  );
-
-  const isValidAmount =
-    Number.isSafeInteger(total) && total > 0;
+  const isConfigured = Boolean(bankId && accountNo && accountName);
+  const isValidAmount = Number.isSafeInteger(total) && total > 0;
 
   // Tạo URL QR chứa tài khoản, số tiền, nội dung CK
   const qrUrl = useMemo(() => {
@@ -45,7 +46,7 @@ function PaymentQR({ amount, orderCode }) {
     return (
       `https://img.vietqr.io/image/` +
       `${encodeURIComponent(bankId)}-` +
-      `${encodeURIComponent(accountNo)}-compact2.png?` +
+      `${encodeURIComponent(accountNo)}-qr_only.png?` +
       params.toString()
     );
   }, [
@@ -58,24 +59,8 @@ function PaymentQR({ amount, orderCode }) {
     isValidAmount,
   ]);
 
-  const formattedAmount = new Intl.NumberFormat("vi-VN", {
-    style: "currency",
-    currency: "VND",
-  }).format(Number.isFinite(total) ? total : 0);
-
-  if (!isConfigured) {
-    return (
-      <div className="mt-4 rounded-2xl bg-white/70 p-4 text-center text-[#6B4F3A]">
-        <p className="font-semibold">
-          Chưa cấu hình tài khoản ngân hàng
-        </p>
-        <p className="mt-2 text-sm">
-          Vui lòng thiết lập thông tin nhận chuyển khoản
-          của TANCA COFFEE.
-        </p>
-      </div>
-    );
-  }
+  const imageError = Boolean(qrUrl) && failedQrUrl === qrUrl;
+  const formattedAmount = formatVND(total);
 
   if (!isValidAmount) {
     return (
@@ -85,66 +70,124 @@ function PaymentQR({ amount, orderCode }) {
     );
   }
 
+  if (!isConfigured) {
+    return (
+      <div className="mt-3 rounded-2xl border border-[#E0CDB8] bg-[#FFF9F1] p-4 text-brown">
+        {isDeposit && (
+          <div className="mb-3 inline-flex rounded-full border border-[#E0CDB8] bg-[#F1E3D4] px-3 py-1 text-xs font-bold text-[#6B4F3A]">
+            Cọc trước 50% đơn hàng
+          </div>
+        )}
+
+        <p className="text-sm font-bold">
+          Chưa cấu hình tài khoản ngân hàng trong .env.local
+        </p>
+        <p className="mt-1 text-xs leading-relaxed text-brown/75">
+          Hãy điền <code>VITE_TANCA_BANK_ID</code>,{" "}
+          <code>VITE_TANCA_BANK_ACCOUNT</code> và{" "}
+          <code>VITE_TANCA_BANK_NAME</code> vào file <code>.env.local</code>{" "}
+          để tự động tạo ảnh mã QR.
+        </p>
+
+        <div className="mt-3 space-y-1.5 rounded-xl bg-beige/60 p-3 text-xs">
+          <div className="flex justify-between gap-2">
+            <span>{isDeposit ? "Số tiền cọc QR (50%):" : "Số tiền cần chuyển:"}</span>
+            <strong className="text-sm">{formattedAmount}</strong>
+          </div>
+          {isDeposit && (
+            <div className="flex justify-between gap-2 text-brown/75">
+              <span>Còn lại khi nhận hàng:</span>
+              <strong>{formatVND(remainingAmount)}</strong>
+            </div>
+          )}
+          <div className="flex justify-between gap-2">
+            <span>Nội dung chuyển khoản:</span>
+            <strong>{transferNote}</strong>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="mt-4 rounded-2xl border border-[#E0CDB8] bg-[#FFF9F1] p-4 text-[#6B4F3A]">
-      <h3 className="text-center font-handwritten text-3xl font-bold">
-        Quét mã thanh toán
-      </h3>
-
-      <p className="mt-1 text-center text-xs text-[#9B816C]">
-        Sử dụng ứng dụng ngân hàng để quét mã VietQR
-      </p>
-
-      {/* Ảnh QR được tạo theo đúng số tiền */}
-      <div className="mt-3 flex justify-center">
-        {!imageError ? (
-          <img
-            key={qrUrl}
-            src={qrUrl}
-            alt={`Mã QR chuyển khoản ${formattedAmount}`}
-            draggable={false}
-            onError={() => setImageError(true)}
-            className="w-full max-w-[260px] rounded-xl bg-white"
-          />
-        ) : (
-          <p className="py-6 text-center text-sm text-red-600">
-            Không tải được mã QR. Hãy kiểm tra thông tin
-            ngân hàng hoặc kết nối Internet.
+    <div className="mt-3 rounded-2xl border border-[#E0CDB8] bg-[#FFF9F1] p-4 text-[#6B4F3A]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E0CDB8]/70 pb-2.5">
+        <div>
+          <h3 className="font-handwritten text-2xl font-bold leading-none">
+            Quét mã thanh toán
+          </h3>
+          <p className="mt-1 text-[11px] text-[#9B816C]">
+            Dùng ứng dụng ngân hàng quét mã VietQR
           </p>
+        </div>
+
+        {isDeposit && (
+          <span className="rounded-full border border-[#E0CDB8] bg-[#F1E3D4] px-2.5 py-1 text-[11px] font-bold text-[#6B4F3A]">
+            Cọc trước 50% đơn hàng
+          </span>
         )}
       </div>
 
-      {/* Thông tin để khách đối chiếu */}
-      <div className="mt-3 space-y-2 text-sm">
-        <div className="flex justify-between gap-3">
-          <span>Ngân hàng</span>
-          <strong>{bankId}</strong>
+      {/* Ảnh QR được tạo theo đúng số tiền */}
+      <div className="mt-3.5 flex flex-col items-center gap-4 sm:flex-row sm:items-center">
+        <div className="w-44 shrink-0 sm:w-48">
+          {!imageError ? (
+            <img
+              key={qrUrl}
+              src={qrUrl}
+              alt={`Mã QR chuyển khoản ${formattedAmount}`}
+              draggable={false}
+              onError={() => setFailedQrUrl(qrUrl)}
+              className="aspect-square w-full rounded-xl border border-[#E0CDB8]/60 bg-white object-contain p-2.5 shadow-xs"
+            />
+          ) : (
+            <div className="flex aspect-square items-center justify-center rounded-xl border border-red-200 bg-white p-3 text-center text-xs text-red-600">
+              Không tải được mã QR. Hãy kiểm tra thông tin ngân hàng hoặc mạng.
+            </div>
+          )}
         </div>
 
-        <div className="flex justify-between gap-3">
-          <span>Chủ tài khoản</span>
-          <strong className="text-right">{accountName}</strong>
-        </div>
+        {/* Thông tin để khách đối chiếu */}
+        <div className="w-full min-w-0 flex-1 space-y-2 text-xs sm:text-sm">
+          <div className="flex justify-between gap-2">
+            <span className="text-brown/70">Ngân hàng</span>
+            <strong className="text-right">{bankId}</strong>
+          </div>
 
-        <div className="flex justify-between gap-3">
-          <span>Số tài khoản</span>
-          <strong>{accountNo}</strong>
-        </div>
+          <div className="flex justify-between gap-2">
+            <span className="text-brown/70">Chủ TK</span>
+            <strong className="text-right">{accountName}</strong>
+          </div>
 
-        <div className="flex justify-between gap-3">
-          <span>Số tiền</span>
-          <strong>{formattedAmount}</strong>
-        </div>
+          <div className="flex justify-between gap-2">
+            <span className="text-brown/70">Số TK</span>
+            <strong className="text-right">{accountNo}</strong>
+          </div>
 
-        <div className="flex justify-between gap-3">
-          <span>Nội dung CK</span>
-          <strong>{transferNote}</strong>
+          <div className="flex justify-between gap-2 border-t border-[#E0CDB8]/60 pt-2">
+            <span className="text-brown/70">
+              {isDeposit ? "Tiền cọc (50%)" : "Số tiền"}
+            </span>
+            <strong className="text-right text-brown">{formattedAmount}</strong>
+          </div>
+
+          {isDeposit && (
+            <div className="flex justify-between gap-2 text-xs text-brown/75">
+              <span>Còn lại khi nhận</span>
+              <strong>{formatVND(remainingAmount)}</strong>
+            </div>
+          )}
+
+          <div className="flex justify-between gap-2">
+            <span className="text-brown/70">Nội dung CK</span>
+            <strong className="text-right">{transferNote}</strong>
+          </div>
         </div>
       </div>
 
-      <div className="mt-4 rounded-xl bg-[#F1E3D4] p-3 text-center text-xs">
-        Sau khi chuyển khoản, vui lòng chờ quán xác nhận
-        đã nhận tiền. Không tự động đánh dấu đơn đã thanh toán.
+      <div className="mt-3.5 rounded-xl bg-[#F1E3D4] p-2.5 text-center text-[11px] leading-relaxed">
+        Sau khi chuyển khoản, vui lòng bấm xác nhận đặt hàng và chờ quán đối
+        chiếu giao dịch.
       </div>
     </div>
   );

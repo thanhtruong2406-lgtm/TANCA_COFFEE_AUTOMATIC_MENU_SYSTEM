@@ -56,7 +56,7 @@ function DrinkOptions({
   if (isBakery) {
     const selectedFillingLabel =
       fillings.find((f) => f.id === selectedFilling)?.label ||
-      "Chưa chọn nhân";
+      (fillings[0]?.label ? `Mặc định: ${fillings[0].label}` : "Chưa chọn");
 
     const selectedUtensilLabel =
       DRINK_OPTIONS.utensils.find((u) => u.id === utensil)?.label ||
