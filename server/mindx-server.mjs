@@ -1,21 +1,34 @@
-
 import express from "express";
 import dotenv from "dotenv";
-import { randomBytes } from "node:crypto";
+import cookieParser from "cookie-parser";
+import adminAuthRouter from "./admin-auth.mjs";
 import { fileURLToPath } from "node:url";
+import productRouter from "./products.mjs";
+import uploadImagesRouter, {
+  UPLOAD_DIR,
+} from "./upload-images.mjs";
 
+// Đọc cấu hình từ server/.env
 dotenv.config({
   path: fileURLToPath(new URL("./.env", import.meta.url)),
 });
 
+// BƯỚC 1: Khởi tạo Express trước
 const app = express();
-app.use(express.json({ limit: "100kb" }));
+
+// BƯỚC 2: Cấu hình middleware
+app.use(express.json());
+app.use(cookieParser());
+
+// BƯỚC 3: Đăng ký API Admin
+app.use("/api/admin", adminAuthRouter);
+// API quản lý và hiển thị sản phẩm
+app.use("/api", productRouter);
 
 const PORT = Number(process.env.PORT || 4000);
 const API_KEY = process.env.MINDX_API_KEY;
 
-const MINDX_URL =
-  "https://mindx-mockup-server.vercel.app/api/resources/order";
+const MINDX_URL = "https://mindx-mockup-server.vercel.app/api/resources/order";
 
 if (!API_KEY) {
   throw new Error("Thiếu MINDX_API_KEY trong server/.env");
@@ -29,12 +42,7 @@ app.get("/api/health", (req, res) => {
 // Nhận đơn từ React và lưu sang MindX
 app.post("/api/orders", async (req, res) => {
   try {
-    const {
-      customer,
-      items,
-      total,
-      paymentMethod,
-    } = req.body;
+    const { customer, items, total, paymentMethod } = req.body;
 
     const name = customer?.name?.trim();
     const serving = customer?.serving;
@@ -114,7 +122,13 @@ app.post("/api/orders", async (req, res) => {
     });
   }
 });
+// API xác thực Admin
+app.use("/api/admin", adminAuthRouter);
+// API upload hình ảnh, yêu cầu đăng nhập Admin
+app.use("/api/admin", uploadImagesRouter);
 
+// Cho phép Menu và Admin xem ảnh đã upload
+app.use("/uploads", express.static(UPLOAD_DIR));
 app.listen(PORT, () => {
   console.log(`TANCA API: http://localhost:${PORT}`);
 });
