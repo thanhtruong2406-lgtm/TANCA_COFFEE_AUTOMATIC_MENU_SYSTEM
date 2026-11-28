@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import ProductsPage from "./pages/ProductsPage.jsx";
+import OrdersPage from "./pages/OrdersPage.jsx";
 import {
   Coffee,
   LayoutDashboard,
@@ -35,6 +36,16 @@ export default function AdminDashboard({ onLogout }) {
   const [activePage, setActivePage] = useState("overview");
   const [error, setError] = useState("");
 
+  // Thống kê lấy từ backend
+  const [stats, setStats] = useState({
+    products: 0,
+    orders: 0,
+    revenue: 0,
+  });
+
+  const [statsLoading, setStatsLoading] = useState(true);
+  const [statsError, setStatsError] = useState("");
+
   // Kiểm tra phiên Admin với backend
   useEffect(() => {
     let active = true;
@@ -69,6 +80,87 @@ export default function AdminDashboard({ onLogout }) {
       active = false;
     };
   }, []);
+
+  // Lấy thống kê từ backend TANCA
+  useEffect(() => {
+    if (!admin) return;
+
+    let active = true;
+
+    async function fetchStats() {
+      try {
+        const [productsRes, pendingRes, completedRes] = await Promise.all([
+          fetch("/api/admin/products", {
+            credentials: "same-origin",
+          }),
+          fetch("/api/admin/orders?status=pending", {
+            credentials: "same-origin",
+          }),
+          fetch("/api/admin/orders?status=completed", {
+            credentials: "same-origin",
+          }),
+        ]);
+
+        if (!productsRes.ok || !pendingRes.ok || !completedRes.ok) {
+          throw new Error(
+            `API thống kê lỗi: products=${productsRes.status}, ` +
+              `pending=${pendingRes.status}, ` +
+              `completed=${completedRes.status}`,
+          );
+        }
+
+        const products = await productsRes.json();
+        const pending = await pendingRes.json();
+        const completed = await completedRes.json();
+
+        if (
+          !Array.isArray(products) ||
+          !Array.isArray(pending.orders) ||
+          !Array.isArray(completed.orders)
+        ) {
+          throw new Error("Dữ liệu thống kê không đúng định dạng");
+        }
+
+        // Tổng đơn gồm cả đang chờ và đã hoàn thành
+        const totalOrders = pending.orders.length + completed.orders.length;
+
+        // Tổng giá trị đơn hoàn thành (chưa xác nhận đã thu tiền)
+        const estimatedRevenue = completed.orders.reduce(
+          (sum, order) => sum + Number(order.totalAmount || 0),
+          0,
+        );
+
+        if (active) {
+          setStats({
+            products: products.length,
+            orders: totalOrders,
+            revenue: estimatedRevenue,
+          });
+
+          setStatsError("");
+        }
+      } catch (err) {
+        if (active) {
+          setStatsError(err.message);
+        }
+      } finally {
+        if (active) {
+          setStatsLoading(false);
+        }
+      }
+    }
+
+    // Tải ngay khi Admin đăng nhập
+    fetchStats();
+
+    // Tự động cập nhật mỗi 5 giây
+    const interval = setInterval(fetchStats, 5000);
+
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, [admin]);
 
   // Đăng xuất tài khoản
   async function handleLogout() {
@@ -182,11 +274,28 @@ export default function AdminDashboard({ onLogout }) {
         {activePage === "overview" && (
           <>
             {/* Thống kê: chưa có dữ liệu API */}
+
+            {/* Thống kê dữ liệu thật */}
             <section className="grid gap-4 sm:grid-cols-3">
               {[
-                { name: "Sản phẩm", icon: Coffee },
-                { name: "Đơn hàng", icon: ClipboardList },
-                { name: "Doanh thu", icon: Wallet },
+                {
+                  name: "Sản phẩm",
+                  value: stats.products,
+                  icon: Coffee,
+                  note: "Tổng sản phẩm trong hệ thống",
+                },
+                {
+                  name: "Đơn hàng",
+                  value: stats.orders,
+                  icon: ClipboardList,
+                  note: "Tổng đơn đã tiếp nhận",
+                },
+                {
+                  name: "Giá trị đơn hoàn thành",
+                  value: stats.revenue.toLocaleString("vi-VN") + " đ",
+                  icon: Wallet,
+                  note: "Tạm tính, chưa đối soát thanh toán",
+                },
               ].map((item) => {
                 const Icon = item.icon;
 
@@ -197,17 +306,27 @@ export default function AdminDashboard({ onLogout }) {
                   >
                     <Icon size={26} className="text-[#92745C]" />
 
-                    <p className="mt-4 text-3xl font-bold">—</p>
+                    <p className="mt-4 text-3xl font-bold text-[#6B4F3A]">
+                      {statsLoading ? "..." : item.value}
+                    </p>
 
                     <p className="mt-2 text-sm text-[#92745C]">{item.name}</p>
 
-                    <p className="mt-1 text-xs text-[#B09A85]">
-                      Chưa kết nối dữ liệu
-                    </p>
+                    <p className="mt-1 text-xs text-[#B09A85]">{item.note}</p>
                   </div>
                 );
               })}
             </section>
+
+            {/* Hiển thị lỗi nếu API chưa hoạt động */}
+            {statsError && (
+              <p
+                role="alert"
+                className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700"
+              >
+                {statsError}
+              </p>
+            )}
 
             {/* Truy cập nhanh */}
             <section className="mt-8 grid gap-5 lg:grid-cols-2">
@@ -256,21 +375,8 @@ export default function AdminDashboard({ onLogout }) {
         {activePage === "products" && <ProductsPage />}
 
         {/* TRANG ĐƠN HÀNG - SẼ TRIỂN KHAI SAU */}
-        {activePage === "orders" && (
-          <section className="rounded-2xl border border-[#E9DCCF] bg-white p-8">
-            <ClipboardList size={34} />
-
-            <h3 className="mt-4 text-xl font-semibold">Danh sách đơn hàng</h3>
-
-            <p className="mt-3 text-sm text-[#92745C]">
-              Tại đây Admin sẽ xem đơn khách đặt và cập nhật trạng thái xử lý.
-            </p>
-
-            <p className="mt-5 text-sm font-medium">
-              Chức năng sẽ triển khai sau.
-            </p>
-          </section>
-        )}
+        {/* Trang quản lý đơn hàng thật */}
+        {activePage === "orders" && <OrdersPage />}
       </main>
     </div>
   );

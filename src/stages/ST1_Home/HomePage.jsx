@@ -14,8 +14,11 @@ import PageFlipTransition from "../../components/PageTransition/PageFlipTransiti
 import Header from "../../components/Header/Header.jsx";
 import ShoppingBasket from "../../components/ShoppingBasket/ShoppingBasket.jsx";
 
-// Trang ST2 - Menu
+// Trang ST2 - Menu & ST3 - Thanh toán
 import MenuPage from "../ST2_Menu/MenuPage.jsx";
+import CheckoutInfoPage from "../ST3_Checkout/pages/CheckoutInfoPage.jsx";
+
+const countCups = (list) => list.reduce((sum, item) => sum + item.quantity, 0);
 
 // Cấu hình animation khi chuyển giữa Home và Menu
 const pageTransition = {
@@ -42,15 +45,27 @@ function HomePage() {
   const [basketItems, setBasketItems] = useState(() => {
     try {
       const saved = localStorage.getItem("tanca-basket-items");
-      return saved ? JSON.parse(saved) : [];
+      const parsed = saved ? JSON.parse(saved) : [];
+      if (!Array.isArray(parsed)) return [];
+
+      return parsed.filter(
+        (item) =>
+          item &&
+          typeof item.id === "string" &&
+          Number(item.quantity) > 0 &&
+          Number(item.price) >= 0
+      );
     } catch {
       return [];
     }
   });
 
+  const [depositAgreed, setDepositAgreed] = useState(false);
+
   useEffect(() => {
     try {
       localStorage.setItem("tanca-basket-items", JSON.stringify(basketItems));
+      sessionStorage.removeItem("tanca-deposit-agreed");
     } catch {
       // Bỏ qua lỗi lưu trữ nếu trình duyệt chặn
     }
@@ -116,30 +131,53 @@ function HomePage() {
 
   // Tăng/giảm số lượng món trong giỏ hàng
   const handleUpdateQuantity = (itemId, delta) => {
-    setBasketItems((prev) =>
-      prev.flatMap((item) => {
-        if (item.id !== itemId) return item;
-        const nextQty = item.quantity + delta;
-        return nextQty > 0 ? { ...item, quantity: nextQty } : [];
-      })
-    );
+    const nextItems = basketItems.flatMap((item) => {
+      if (item.id !== itemId) return item;
+      const nextQty = item.quantity + delta;
+      return nextQty > 0 ? { ...item, quantity: nextQty } : [];
+    });
+    setBasketItems(nextItems);
+    if (countCups(nextItems) <= 10) {
+      setDepositAgreed(false);
+    }
   };
 
   // Xóa món khỏi giỏ hàng
   const handleRemoveItem = (itemId) => {
-    setBasketItems((prev) => prev.filter((item) => item.id !== itemId));
+    const nextItems = basketItems.filter((item) => item.id !== itemId);
+    setBasketItems(nextItems);
+    if (countCups(nextItems) <= 10) {
+      setDepositAgreed(false);
+    }
   };
 
   // Xóa toàn bộ giỏ hàng
   const handleClearBasket = () => {
     setBasketItems([]);
+    setDepositAgreed(false);
   };
 
-  // Xử lý đặt hàng / thanh toán
-  const handleCheckout = ({ note, paymentMethod, paymentLabel }) => {
+  // Chuyển sang trang thanh toán
+  const handleProceedToCheckout = () => {
+    setIsBasketOpen(false);
+    goToPage("checkout");
+  };
+
+  // Xử lý hoàn tất đặt hàng / thanh toán
+  const handleCheckout = ({
+    code,
+    customer,
+    note,
+    paymentMethod,
+    paymentLabel,
+    isDeposit,
+    depositAmount,
+    remainingAmount,
+  }) => {
     if (basketItems.length === 0) return null;
 
-    const orderCode = `#CF${Math.floor(1000 + Math.random() * 9000)}`;
+    const orderCode =
+      code || `#CF${Math.floor(1000 + Math.random() * 9000)}`;
     const total = basketItems.reduce(
       (sum, item) => sum + item.price * item.quantity,
       0
@@ -149,18 +187,23 @@ function HomePage() {
       id: `${Date.now()}-${orderCode}`,
       code: orderCode,
       createdAt: new Date().toISOString(),
+      customer,
       note,
       paymentMethod,
       paymentLabel,
+      isDeposit,
+      depositAmount,
+      remainingAmount,
       items: basketItems,
       total,
     };
 
     setBasketItems([]);
+    setDepositAgreed(false);
     return newOrder;
   };
 
-  const totalCount = basketItems.reduce((sum, item) => sum + item.quantity, 0);
+  const totalCount = countCups(basketItems);
   const totalAmount = basketItems.reduce(
     (sum, item) => sum + item.price * item.quantity,
     0
@@ -194,13 +237,29 @@ function HomePage() {
               onExploreMenu={() => goToPage("menu")}
             />
           </motion.div>
-        ) : (
+        ) : activePage === "menu" ? (
           <motion.div
             key="menu"
             {...pageTransition}
           >
             {/* ST2 - Danh sách đồ uống */}
             <MenuPage onAddToCart={handleAddToCart} />
+          </motion.div>
+        ) : (
+          <motion.div
+            key="checkout"
+            {...pageTransition}
+          >
+            {/* ST3 - Thông tin & Thanh toán */}
+            <CheckoutInfoPage
+              items={basketItems}
+              total={totalAmount}
+              depositAgreed={totalCount > 10 && depositAgreed}
+              onAgreeDeposit={() => setDepositAgreed(true)}
+              onBackToMenu={() => goToPage("menu")}
+              onOpenBasket={handleOpenBasket}
+              onCompleteOrder={handleCheckout}
+            />
           </motion.div>
         )}
       </AnimatePresence>
@@ -214,7 +273,7 @@ function HomePage() {
         onUpdateQuantity={handleUpdateQuantity}
         onRemoveItem={handleRemoveItem}
         onClearBasket={handleClearBasket}
-        onCheckout={handleCheckout}
+        onProceedToCheckout={handleProceedToCheckout}
       />
     </div>
   );

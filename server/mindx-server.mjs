@@ -4,6 +4,7 @@ import cookieParser from "cookie-parser";
 import adminAuthRouter from "./admin-auth.mjs";
 import { fileURLToPath } from "node:url";
 import productRouter from "./products.mjs";
+import ordersRouter from "./orders.mjs";
 import uploadImagesRouter, {
   UPLOAD_DIR,
 } from "./upload-images.mjs";
@@ -24,6 +25,7 @@ app.use(cookieParser());
 app.use("/api/admin", adminAuthRouter);
 // API quản lý và hiển thị sản phẩm
 app.use("/api", productRouter);
+app.use("/api", ordersRouter);
 
 const PORT = Number(process.env.PORT || 4000);
 const API_KEY = process.env.MINDX_API_KEY;
