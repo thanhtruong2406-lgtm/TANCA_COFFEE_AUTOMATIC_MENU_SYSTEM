@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import {
   ArrowLeft,
@@ -68,26 +68,163 @@ async function fetchHcmcMergedWards() {
   }
 }
 
-function extractFormattedAddress(result) {
-  const firstJsonItem = result?.results?.[0];
-  const firstFeatureProps = result?.features?.[0]?.properties;
-  const lineParts = [
-    firstJsonItem?.address_line1 || firstFeatureProps?.address_line1,
-    firstJsonItem?.address_line2 || firstFeatureProps?.address_line2,
-  ].filter(Boolean);
-
+function formatAddressFromCandidate(item) {
+  if (!item) return "";
+  const lineParts = [item.address_line1, item.address_line2].filter(Boolean);
   return (
-    firstJsonItem?.formatted ||
-    firstFeatureProps?.formatted ||
+    item.formatted ||
     (lineParts.length > 0 ? lineParts.join(", ") : "") ||
-    firstJsonItem?.formatted_address ||
+    item.formatted_address ||
+    ""
+  );
+}
+
+const normalizeAdminLabel = (text) =>
+  text
+    .toLowerCase()
+    .replace(/^(thành phố|tp\.?|tỉnh)\s+/i, "")
+    .trim();
+
+function cleanVietnameseAddress(rawAddress) {
+  if (!rawAddress || typeof rawAddress !== "string") return "";
+
+  const parts = rawAddress
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+  const filtered = parts.filter((part, index) => {
+    if (index === 0) return true;
+    if (/^(việt\s*nam|viet\s*nam|vn)$/i.test(part)) return false;
+    if (/^[a-z]{0,3}\s*[-–]?\s*\d{4,6}$/i.test(part)) return false;
+    return true;
+  });
+
+  const deduplicated = [];
+  for (const part of filtered) {
+    const prev = deduplicated[deduplicated.length - 1];
+    if (prev) {
+      const prevNorm = normalizeAdminLabel(prev);
+      const currNorm = normalizeAdminLabel(part);
+      if (
+        currNorm &&
+        (prevNorm === currNorm ||
+          prevNorm.endsWith(` ${currNorm}`) ||
+          prevNorm.endsWith(`-${currNorm}`))
+      ) {
+        continue;
+      }
+    }
+    deduplicated.push(part);
+  }
+
+  return (deduplicated.length > 0 ? deduplicated : parts).join(", ");
+}
+
+function extractFormattedAddress(result) {
+  const results = Array.isArray(result?.results) ? result.results : [];
+  const nearStreetMatch = results.find(
+    (entry) =>
+      (entry?.street || entry?.housenumber) &&
+      (entry?.distance === undefined || entry.distance <= 150)
+  );
+  const firstStreetMatch = results.find(
+    (entry) => entry?.street || entry?.housenumber
+  );
+  const bestJsonItem = nearStreetMatch || firstStreetMatch || results[0];
+
+  const firstFeatureProps = result?.features?.[0]?.properties;
+
+  const rawAddress =
+    formatAddressFromCandidate(bestJsonItem) ||
+    formatAddressFromCandidate(firstFeatureProps) ||
     result?.formatted_address ||
     result?.display_name ||
     result?.address?.label ||
     result?.address?.road ||
     result?.street ||
-    ""
-  );
+    "";
+
+  return cleanVietnameseAddress(rawAddress);
+}
+
+// Thu thập nhiều mẫu watchPosition để chọn tọa độ có độ chính xác cao nhất
+function acquireBestGpsPosition(cleanupRef) {
+  return new Promise((resolve, reject) => {
+    cleanupRef.current?.();
+
+    let settled = false;
+    let bestPosition = null;
+    let refineTimer = null;
+    let hardTimer = null;
+    let watchId = null;
+
+    const cleanup = () => {
+      if (refineTimer) clearTimeout(refineTimer);
+      if (hardTimer) clearTimeout(hardTimer);
+      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+      cleanupRef.current = null;
+    };
+
+    const finishResolve = (position) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(position);
+    };
+
+    const finishReject = (error) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(error);
+    };
+
+    cleanupRef.current = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+    };
+
+    watchId = navigator.geolocation.watchPosition(
+      (position) => {
+        if (settled) return;
+
+        const nextAccuracy = position.coords?.accuracy ?? Infinity;
+        const bestAccuracy = bestPosition?.coords?.accuracy ?? Infinity;
+        if (!bestPosition || nextAccuracy < bestAccuracy) {
+          bestPosition = position;
+        }
+
+        if (nextAccuracy <= 60) {
+          finishResolve(bestPosition);
+          return;
+        }
+
+        if (!refineTimer) {
+          refineTimer = setTimeout(() => {
+            if (bestPosition) finishResolve(bestPosition);
+          }, 4000);
+        }
+      },
+      (error) => {
+        if (bestPosition && error?.code !== error.PERMISSION_DENIED) {
+          finishResolve(bestPosition);
+          return;
+        }
+        finishReject(error);
+      },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 }
+    );
+
+    hardTimer = setTimeout(() => {
+      if (bestPosition) {
+        finishResolve(bestPosition);
+      } else {
+        finishReject(new Error("GPS timeout"));
+      }
+    }, 12000);
+  });
 }
 
 // Đổi tọa độ GPS sang địa chỉ chữ theo định dạng từng dịch vụ
@@ -115,6 +252,7 @@ async function reverseGeocodeFromGPS(latitude, longitude) {
     endpoint.searchParams.set("lat", String(latitude));
     endpoint.searchParams.set("lon", String(longitude));
     endpoint.searchParams.set("lang", "vi");
+    endpoint.searchParams.set("limit", "5");
     endpoint.searchParams.set("format", "json");
     if (geoApiKey) {
       endpoint.searchParams.set("apiKey", geoApiKey);
@@ -180,6 +318,7 @@ function CheckoutInfoPage({
 
   const [isLocating, setIsLocating] = useState(false);
   const [gpsMessage, setGpsMessage] = useState("");
+  const gpsCleanupRef = useRef(null);
 
   const [paymentMethod, setPaymentMethod] = useState("qr");
 
@@ -203,6 +342,8 @@ function CheckoutInfoPage({
     };
   }, []);
 
+  useEffect(() => () => gpsCleanupRef.current?.(), []);
+
   const totalCups = items.reduce((sum, item) => sum + item.quantity, 0);
   const requiresDeposit = totalCups > 10;
   const depositAmount = Math.round(total * 0.5);
@@ -213,7 +354,7 @@ function CheckoutInfoPage({
     setFormError("");
   };
 
-  const handleGetGpsLocation = () => {
+  const handleGetGpsLocation = async () => {
     if (!navigator.geolocation) {
       setGpsMessage("Trình duyệt không hỗ trợ định vị GPS.");
       return;
@@ -222,43 +363,38 @@ function CheckoutInfoPage({
     setIsLocating(true);
     setGpsMessage("");
 
-    navigator.geolocation.getCurrentPosition(
-      async (position) => {
-        const { latitude, longitude } = position.coords;
-        try {
-          const resolved = await reverseGeocodeFromGPS(latitude, longitude);
-          setGpsLocation(resolved.gpsAddress);
+    try {
+      const position = await acquireBestGpsPosition(gpsCleanupRef);
+      const { latitude, longitude } = position.coords;
 
-          if (!resolved.configured) {
-            setGpsMessage(
-              "Đã nhận tọa độ GPS (chưa gắn URL/Key API đổi ra tên đường trong .env.local)."
-            );
-          } else if (resolved.hasAddress) {
-            setGpsMessage("Đã định vị thành công địa chỉ GPS của bạn.");
-          } else {
-            setGpsMessage(
-              "Đã lấy tọa độ GPS nhưng API không trả về địa chỉ tương ứng."
-            );
-          }
-        } catch (err) {
-          setGpsLocation(`${latitude.toFixed(5)}, ${longitude.toFixed(5)}`);
+      try {
+        const resolved = await reverseGeocodeFromGPS(latitude, longitude);
+        setGpsLocation(resolved.gpsAddress);
+
+        if (!resolved.configured) {
           setGpsMessage(
-            err?.status === 401 || err?.status === 403
-              ? "API Key định vị trong .env.local chưa hợp lệ hoặc chưa kích hoạt."
-              : "Đã lấy tọa độ GPS nhưng không gọi được API địa chỉ."
+            "Đã nhận tọa độ GPS (chưa gắn URL/Key API đổi ra tên đường trong .env.local)."
           );
-        } finally {
-          setIsLocating(false);
+        } else if (!resolved.hasAddress) {
+          setGpsMessage(
+            "Đã lấy tọa độ GPS nhưng API không trả về tên đường."
+          );
         }
-      },
-      () => {
+      } catch (err) {
+        setGpsLocation(`${latitude.toFixed(5)}, ${longitude.toFixed(5)}`);
         setGpsMessage(
-          "Không lấy được vị trí GPS. Hãy cấp quyền vị trí hoặc nhập địa chỉ thủ công."
+          err?.status === 401 || err?.status === 403
+            ? "API Key định vị trong .env.local chưa hợp lệ hoặc chưa kích hoạt."
+            : "Đã lấy tọa độ GPS nhưng không gọi được API địa chỉ."
         );
-        setIsLocating(false);
-      },
-      { enableHighAccuracy: true, timeout: 10000 }
-    );
+      }
+    } catch {
+      setGpsMessage(
+        "Không lấy được vị trí GPS. Hãy cấp quyền vị trí hoặc nhập địa chỉ thủ công."
+      );
+    } finally {
+      setIsLocating(false);
+    }
   };
 
   const handleSubmitOrder = async (event) => {
@@ -698,10 +834,16 @@ function CheckoutInfoPage({
                     <input
                       id="checkoutGps"
                       type="text"
-                      readOnly
                       value={gpsLocation}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        setGpsLocation(next);
+                        if (!next) {
+                          setGpsMessage("");
+                        }
+                      }}
                       placeholder="Nhấn nút Định vị GPS để nhận vị trí tại đây..."
-                      className="w-full rounded-xl border border-brown/20 bg-[#F5EBDD]/45 px-3.5 py-2.5 pr-9 text-sm text-brown outline-none"
+                      className="w-full rounded-xl border border-brown/20 bg-[#F5EBDD]/45 px-3.5 py-2.5 pr-9 text-sm text-brown outline-none focus:border-brown focus:bg-white"
                     />
                     {gpsLocation && (
                       <button
