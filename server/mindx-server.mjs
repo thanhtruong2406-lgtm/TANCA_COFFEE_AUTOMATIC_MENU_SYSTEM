@@ -1,4 +1,5 @@
 import express from "express";
+import tancaChatRouter from "./tanca-chat.mjs";
 import dotenv from "dotenv";
 import cookieParser from "cookie-parser";
 import adminAuthRouter from "./admin-auth.mjs";
@@ -18,10 +19,12 @@ dotenv.config({
 const app = express();
 
 // BƯỚC 2: Cấu hình middleware
+
 app.use(express.json());
 app.use(cookieParser());
 
 // BƯỚC 3: Đăng ký API Admin
+app.use("/api", tancaChatRouter);
 app.use("/api/admin", adminAuthRouter);
 // API quản lý và hiển thị sản phẩm
 app.use("/api", productRouter);

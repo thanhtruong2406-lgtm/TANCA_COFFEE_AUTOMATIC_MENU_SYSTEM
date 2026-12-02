@@ -1,74 +1,141 @@
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
-// Tin nhắn mặc định khi khách hàng mở chatbot
 const INITIAL_MESSAGES = [
   {
+    id: "welcome",
     role: "assistant",
-    text: "Konnichiwa! 🐾 Hôm nay bạn muốn uống gì nào?",
+    text: "Konnichiwa! 🐱 Mình là TANCA Assistant. Bạn muốn tìm món nào hôm nay?",
   },
 ];
 
-// Hàm tạo phản hồi mẫu dựa trên nội dung khách hàng nhập
-function getReply(message) {
-  const text = message.toLowerCase();
-
-  if (text.includes("matcha")) {
-    return "Mình gợi ý Matcha Latte, thơm vị trà xanh và béo nhẹ nhé! 🍵";
-  }
-
-  if (text.includes("cà phê") || text.includes("coffee")) {
-    return "Bạn có thể thử cà phê sữa đá, thơm và đậm vị nhé! ☕";
-  }
-
-  if (text.includes("trà")) {
-    return "Bạn thích trà đào hay trà trái cây thanh mát? 🍑";
-  }
-
-  if (text.includes("detox")) {
-    return "Bạn có thể khám phá các món Detox trong Menu nhé! 🌿";
-  }
-
-  return "Bạn thích đồ uống đậm vị, béo nhẹ hay thanh mát?";
-}
-
-// Custom Hook quản lý toàn bộ logic hội thoại
-function useChatbot() {
-  // Danh sách tin nhắn giữa khách hàng và chatbot
+export default function useChatbot() {
   const [messages, setMessages] = useState(INITIAL_MESSAGES);
-
-  // Nội dung đang được nhập
   const [input, setInput] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
 
-  // Gửi tin nhắn và tạo phản hồi mẫu
-  const sendMessage = (value = input) => {
-    const message = value.trim();
+  const counterRef = useRef(0);
+  const busyRef = useRef(false);
+  const lastProductIdRef = useRef(null);
 
-    // Không gửi tin nhắn rỗng
-    if (!message) return;
+  async function sendMessage(value = input) {
+    const message = String(value || "").trim();
 
-    setMessages((previous) => [
-      ...previous,
+    if (!message || busyRef.current) return;
+
+    if (message.length > 400) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `warning-${++counterRef.current}`,
+          role: "assistant",
+          text: "Câu hỏi tối đa 400 ký tự nhé!",
+        },
+      ]);
+      return;
+    }
+
+    busyRef.current = true;
+    setIsLoading(true);
+    setInput("");
+
+    const id = ++counterRef.current;
+
+    setMessages((prev) => [
+      ...prev,
       {
+        id: `user-${id}`,
         role: "user",
         text: message,
       },
       {
+        id: `answer-${id}`,
         role: "assistant",
-        text: getReply(message),
+        text: "Mình đang kiểm tra thông tin TANCA...",
+        pending: true,
       },
     ]);
 
-    // Xóa nội dung sau khi gửi
-    setInput("");
-  };
+    try {
+      // Không gửi số điện thoại hoặc email lên API chat
+      const containsPrivateData =
+        /(?:\+?84|0)(?:[\s.-]?\d){9,10}\b/.test(message) ||
+        /[^\s@]+@[^\s@]+\.[^\s@]+/.test(message);
+
+      if (containsPrivateData) {
+        setMessages((prev) =>
+          prev.map((item) =>
+            item.id === `answer-${id}`
+              ? {
+                  ...item,
+                  pending: false,
+                  text: "Bạn vui lòng không gửi thông tin cá nhân vào chatbot. Hãy nhập số điện thoại và địa chỉ ở trang thanh toán để bảo vệ quyền riêng tư.",
+                }
+              : item
+          )
+        );
+        return;
+      }
+
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          message,
+          lastProductId: lastProductIdRef.current,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.reply || "Chatbot chưa phản hồi được."
+        );
+      }
+
+      lastProductIdRef.current =
+        Number.isSafeInteger(data.lastProductId)
+          ? data.lastProductId
+          : null;
+
+      setMessages((prev) =>
+        prev.map((item) =>
+          item.id === `answer-${id}`
+            ? {
+                ...item,
+                text: data.reply,
+                pending: false,
+              }
+            : item
+        )
+      );
+    } catch (error) {
+      setMessages((prev) =>
+        prev.map((item) =>
+          item.id === `answer-${id}`
+            ? {
+                ...item,
+                text: error.message ||
+                  "Mình chưa thể kết nối hệ thống TANCA.",
+                pending: false,
+              }
+            : item
+        )
+      );
+    } finally {
+      busyRef.current = false;
+      setIsLoading(false);
+    }
+  }
 
   return {
     messages,
     input,
     setInput,
     sendMessage,
+    isLoading,
   };
 }
-
-export default useChatbot;
