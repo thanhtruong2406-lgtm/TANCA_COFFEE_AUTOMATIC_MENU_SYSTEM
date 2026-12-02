@@ -1,15 +1,33 @@
-
 import express from "express";
 import dotenv from "dotenv";
+import cookieParser from "cookie-parser";
 import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
+import adminAuthRouter from "./admin-auth.mjs";
+import productRouter from "./products.mjs";
+import uploadImagesRouter, {
+  UPLOAD_DIR,
+} from "./upload-images.mjs";
 
+// Đọc cấu hình từ server/.env
 dotenv.config({
   path: fileURLToPath(new URL("./.env", import.meta.url)),
 });
 
+// BƯỚC 1: Khởi tạo Express trước
 const app = express();
+
+// BƯỚC 2: Cấu hình middleware
 app.use(express.json({ limit: "100kb" }));
+app.use(cookieParser());
+
+// BƯỚC 3: Đăng ký API Admin & Sản phẩm
+app.use("/api/admin", adminAuthRouter);
+app.use("/api/admin", uploadImagesRouter);
+// API quản lý và hiển thị sản phẩm
+app.use("/api", productRouter);
+// Cho phép Menu và Admin xem ảnh đã upload
+app.use("/uploads", express.static(UPLOAD_DIR));
 
 const PORT = Number(process.env.PORT || 4000);
 const API_KEY = process.env.MINDX_API_KEY;
