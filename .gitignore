@@ -22,3 +22,12 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+# TANCA COFFEE - Private database
+/server/data/*.sqlite
+/server/data/*.sqlite-*
+
+# Uploaded images
+/server/uploads/
+
+# Backend secrets
+/server/.env
