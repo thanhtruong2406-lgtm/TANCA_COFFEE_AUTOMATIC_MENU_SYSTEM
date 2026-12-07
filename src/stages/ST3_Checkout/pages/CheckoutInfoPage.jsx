@@ -529,7 +529,7 @@ function CheckoutInfoPage({
 
   if (completedOrder) {
     return (
-      <section className="relative isolate flex min-h-[100svh] w-full items-center justify-center px-4 pb-16 pt-28 sm:px-8 sm:pt-32">
+      <section className="relative isolate flex min-h-[100svh] w-full items-center justify-center overflow-x-hidden px-4 pb-16 pt-28 sm:px-8 sm:pt-32">
         <MenuBackground />
 
         <motion.div
@@ -550,26 +550,26 @@ function CheckoutInfoPage({
           </p>
 
           <div className="my-6 rounded-2xl border border-[#E0CDB8] bg-[#F5EBDD]/75 p-5 text-left shadow-xs">
-            <div className="flex items-center justify-between border-b border-[#6B4F3A]/15 pb-3">
+            <div className="flex items-center justify-between gap-2 border-b border-[#6B4F3A]/15 pb-3">
               <span className="text-xs font-bold uppercase tracking-wider text-[#6B4F3A]/70">
                 Mã đơn hàng
               </span>
-              <span className="rounded-full bg-[#6B4F3A] px-3.5 py-1 text-sm font-extrabold tracking-wide text-[#F5EBDD]">
+              <span className="max-w-full rounded-full bg-[#6B4F3A] px-3.5 py-1 text-sm font-extrabold tracking-wide text-[#F5EBDD] [overflow-wrap:anywhere]">
                 {completedOrder.code}
               </span>
             </div>
 
             <div className="mt-3.5 space-y-2 text-xs sm:text-sm">
               <div className="flex justify-between gap-3">
-                <span className="text-[#6B4F3A]/70">Người nhận:</span>
-                <strong className="text-right">
+                <span className="shrink-0 text-[#6B4F3A]/70">Người nhận:</span>
+                <strong className="min-w-0 text-right [overflow-wrap:anywhere]">
                   {completedOrder.customer?.name} — {completedOrder.customer?.phone}
                 </strong>
               </div>
               {completedOrder.customer?.address && (
                 <div className="flex justify-between gap-3">
                   <span className="shrink-0 text-[#6B4F3A]/70">Địa chỉ:</span>
-                  <strong className="text-right">
+                  <strong className="min-w-0 text-right [overflow-wrap:anywhere]">
                     {completedOrder.customer.address}
                   </strong>
                 </div>
@@ -577,7 +577,7 @@ function CheckoutInfoPage({
               {completedOrder.customer?.gpsLocation && (
                 <div className="flex justify-between gap-3">
                   <span className="shrink-0 text-[#6B4F3A]/70">Định vị GPS:</span>
-                  <strong className="text-right">
+                  <strong className="min-w-0 text-right [overflow-wrap:anywhere]">
                     {completedOrder.customer.gpsLocation}
                   </strong>
                 </div>
@@ -585,12 +585,14 @@ function CheckoutInfoPage({
               {completedOrder.note && (
                 <div className="flex justify-between gap-3">
                   <span className="shrink-0 text-[#6B4F3A]/70">Ghi chú:</span>
-                  <strong className="text-right">{completedOrder.note}</strong>
+                  <strong className="min-w-0 text-right [overflow-wrap:anywhere]">
+                    {completedOrder.note}
+                  </strong>
                 </div>
               )}
               <div className="flex justify-between gap-3">
-                <span className="text-[#6B4F3A]/70">Thanh toán:</span>
-                <strong className="text-right">
+                <span className="shrink-0 text-[#6B4F3A]/70">Thanh toán:</span>
+                <strong className="min-w-0 text-right [overflow-wrap:anywhere]">
                   {completedOrder.paymentLabel}
                 </strong>
               </div>
@@ -649,7 +651,7 @@ function CheckoutInfoPage({
     isSubmitting || (paymentMethod === "cod" && requiresDeposit && !depositAgreed);
 
   return (
-    <section className="relative isolate min-h-[100svh] w-full px-4 pb-14 pt-28 sm:px-8 sm:pt-28">
+    <section className="relative isolate min-h-[100svh] w-full overflow-x-hidden px-4 pb-14 pt-28 sm:px-8 sm:pt-28">
       <MenuBackground />
 
       <div className="relative z-10 mx-auto max-w-6xl">
@@ -681,7 +683,7 @@ function CheckoutInfoPage({
           onSubmit={handleSubmitOrder}
           className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12"
         >
-          <div className="space-y-6 lg:col-span-7">
+          <div className="min-w-0 space-y-6 lg:col-span-7">
             <div className="rounded-3xl border border-[#D4B99C]/70 bg-[#FFF9F1]/95 p-5 text-brown shadow-lg sm:p-6">
               <div className="flex items-center justify-between border-b border-brown/15 pb-3">
                 <h2 className="text-lg font-bold">
@@ -886,7 +888,7 @@ function CheckoutInfoPage({
             </div>
           </div>
 
-          <div className="rounded-3xl border border-[#D4B99C]/70 bg-[#FFF9F1]/95 p-5 text-brown shadow-lg sm:p-6 lg:sticky lg:top-6 lg:col-span-5">
+          <div className="min-w-0 rounded-3xl border border-[#D4B99C]/70 bg-[#FFF9F1]/95 p-5 text-brown shadow-lg sm:p-6 lg:sticky lg:top-6 lg:col-span-5">
             <h2 className="border-b border-brown/15 pb-3 text-lg font-bold">
               Phương thức thanh toán
             </h2>

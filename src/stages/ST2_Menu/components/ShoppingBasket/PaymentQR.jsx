@@ -11,20 +11,26 @@ function PaymentQR({ amount, fullAmount, isDeposit = false, orderCode }) {
   const [failedQrUrl, setFailedQrUrl] = useState("");
 
   // Thông tin tài khoản nhận tiền của quán
-  const bankId = import.meta.env.VITE_TANCA_BANK_ID;
-  const accountNo = import.meta.env.VITE_TANCA_BANK_ACCOUNT;
-  const accountName = import.meta.env.VITE_TANCA_BANK_NAME;
+  const bankId = import.meta.env.VITE_TANCA_BANK_ID?.trim() || "";
+  const accountNo = import.meta.env.VITE_TANCA_BANK_ACCOUNT?.trim() || "";
+  const rawAccountName = import.meta.env.VITE_TANCA_BANK_NAME;
+  const accountName = rawAccountName
+    ? String(rawAccountName).replace(/_+/g, " ").replace(/\s+/g, " ").trim()
+    : "";
 
-  const [temporaryCode] = useState(
-    () => `TANCA${Date.now().toString(36).toUpperCase()}`
+  const [temporaryCode] = useState(() =>
+    Date.now().toString(36).toUpperCase()
   );
 
-  const transferNote = String(
-    orderCode ? `TANCA ${orderCode}` : temporaryCode
-  )
+  const cleanCode = String(orderCode || "")
     .toUpperCase()
-    .replace(/[^A-Z0-9]/g, "")
-    .slice(0, 50);
+    .replace(/[^A-Z0-9]/g, "");
+  const strippedCode = cleanCode.replace(/^(TANCA)+/, "");
+  const finalCodeBody = strippedCode || temporaryCode;
+  const transferPrefix = isDeposit ? "TANCA COC" : "TANCA";
+  const transferNote = `${transferPrefix} ${finalCodeBody}`
+    .slice(0, 25)
+    .trim();
 
   const total = Number(amount);
   const fullTotal = Number(fullAmount ?? amount);
@@ -72,7 +78,7 @@ function PaymentQR({ amount, fullAmount, isDeposit = false, orderCode }) {
 
   if (!isConfigured) {
     return (
-      <div className="mt-3 rounded-2xl border border-[#E0CDB8] bg-[#FFF9F1] p-4 text-brown">
+      <div className="mt-3 overflow-hidden rounded-2xl border border-[#E0CDB8] bg-[#FFF9F1] p-4 text-brown">
         {isDeposit && (
           <div className="mb-3 inline-flex rounded-full border border-[#E0CDB8] bg-[#F1E3D4] px-3 py-1 text-xs font-bold text-[#6B4F3A]">
             Cọc trước 50% đơn hàng
@@ -90,19 +96,31 @@ function PaymentQR({ amount, fullAmount, isDeposit = false, orderCode }) {
         </p>
 
         <div className="mt-3 space-y-1.5 rounded-xl bg-beige/60 p-3 text-xs">
-          <div className="flex justify-between gap-2">
-            <span>{isDeposit ? "Số tiền cọc QR (50%):" : "Số tiền cần chuyển:"}</span>
-            <strong className="text-sm">{formattedAmount}</strong>
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="shrink-0 whitespace-nowrap">
+              {isDeposit ? "Số tiền cọc QR (50%):" : "Số tiền cần chuyển:"}
+            </span>
+            <strong className="min-w-0 text-right text-sm [overflow-wrap:anywhere]">
+              {formattedAmount}
+            </strong>
           </div>
           {isDeposit && (
-            <div className="flex justify-between gap-2 text-brown/75">
-              <span>Còn lại khi nhận hàng:</span>
-              <strong>{formatVND(remainingAmount)}</strong>
+            <div className="flex items-baseline justify-between gap-2 text-brown/75">
+              <span className="shrink-0 whitespace-nowrap">
+                Còn lại khi nhận hàng:
+              </span>
+              <strong className="min-w-0 text-right [overflow-wrap:anywhere]">
+                {formatVND(remainingAmount)}
+              </strong>
             </div>
           )}
-          <div className="flex justify-between gap-2">
-            <span>Nội dung chuyển khoản:</span>
-            <strong>{transferNote}</strong>
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="shrink-0 whitespace-nowrap">
+              Nội dung chuyển khoản:
+            </span>
+            <strong className="min-w-0 text-right [overflow-wrap:anywhere]">
+              {transferNote}
+            </strong>
           </div>
         </div>
       </div>
@@ -110,7 +128,7 @@ function PaymentQR({ amount, fullAmount, isDeposit = false, orderCode }) {
   }
 
   return (
-    <div className="mt-3 rounded-2xl border border-[#E0CDB8] bg-[#FFF9F1] p-4 text-[#6B4F3A]">
+    <div className="mt-3 overflow-hidden rounded-2xl border border-[#E0CDB8] bg-[#FFF9F1] p-4 text-[#6B4F3A]">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E0CDB8]/70 pb-2.5">
         <div>
           <h3 className="font-handwritten text-2xl font-bold leading-none">
@@ -129,8 +147,8 @@ function PaymentQR({ amount, fullAmount, isDeposit = false, orderCode }) {
       </div>
 
       {/* Ảnh QR được tạo theo đúng số tiền */}
-      <div className="mt-3.5 flex flex-col items-center gap-4 sm:flex-row sm:items-center">
-        <div className="w-44 shrink-0 sm:w-48">
+      <div className="mt-3.5 flex flex-col items-center gap-3.5 sm:flex-row sm:items-center lg:flex-col xl:flex-row">
+        <div className="w-44 shrink-0 sm:w-40 lg:w-44 xl:w-40">
           {!imageError ? (
             <img
               key={qrUrl}
@@ -138,7 +156,7 @@ function PaymentQR({ amount, fullAmount, isDeposit = false, orderCode }) {
               alt={`Mã QR chuyển khoản ${formattedAmount}`}
               draggable={false}
               onError={() => setFailedQrUrl(qrUrl)}
-              className="aspect-square w-full rounded-xl border border-[#E0CDB8]/60 bg-white object-contain p-2.5 shadow-xs"
+              className="aspect-square w-full rounded-xl border border-[#E0CDB8]/60 bg-white object-contain p-2 shadow-xs"
             />
           ) : (
             <div className="flex aspect-square items-center justify-center rounded-xl border border-red-200 bg-white p-3 text-center text-xs text-red-600">
@@ -148,39 +166,59 @@ function PaymentQR({ amount, fullAmount, isDeposit = false, orderCode }) {
         </div>
 
         {/* Thông tin để khách đối chiếu */}
-        <div className="w-full min-w-0 flex-1 space-y-2 text-xs sm:text-sm">
-          <div className="flex justify-between gap-2">
-            <span className="text-brown/70">Ngân hàng</span>
-            <strong className="text-right">{bankId}</strong>
+        <div className="w-full min-w-0 flex-1 space-y-2 text-xs sm:text-[13px]">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="shrink-0 whitespace-nowrap text-brown/70">
+              Ngân hàng
+            </span>
+            <strong className="min-w-0 text-right [overflow-wrap:anywhere]">
+              {bankId}
+            </strong>
           </div>
 
-          <div className="flex justify-between gap-2">
-            <span className="text-brown/70">Chủ TK</span>
-            <strong className="text-right">{accountName}</strong>
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="shrink-0 whitespace-nowrap text-brown/70">
+              Chủ TK
+            </span>
+            <strong className="min-w-0 text-right [overflow-wrap:anywhere]">
+              {accountName}
+            </strong>
           </div>
 
-          <div className="flex justify-between gap-2">
-            <span className="text-brown/70">Số TK</span>
-            <strong className="text-right">{accountNo}</strong>
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="shrink-0 whitespace-nowrap text-brown/70">
+              Số TK
+            </span>
+            <strong className="min-w-0 text-right [overflow-wrap:anywhere]">
+              {accountNo}
+            </strong>
           </div>
 
-          <div className="flex justify-between gap-2 border-t border-[#E0CDB8]/60 pt-2">
-            <span className="text-brown/70">
+          <div className="flex items-baseline justify-between gap-2 border-t border-[#E0CDB8]/60 pt-2">
+            <span className="shrink-0 whitespace-nowrap text-brown/70">
               {isDeposit ? "Tiền cọc (50%)" : "Số tiền"}
             </span>
-            <strong className="text-right text-brown">{formattedAmount}</strong>
+            <strong className="min-w-0 text-right text-brown [overflow-wrap:anywhere]">
+              {formattedAmount}
+            </strong>
           </div>
 
           {isDeposit && (
-            <div className="flex justify-between gap-2 text-xs text-brown/75">
-              <span>Còn lại khi nhận</span>
-              <strong>{formatVND(remainingAmount)}</strong>
+            <div className="flex items-baseline justify-between gap-2 text-xs text-brown/75">
+              <span className="shrink-0 whitespace-nowrap">Còn lại khi nhận</span>
+              <strong className="min-w-0 text-right [overflow-wrap:anywhere]">
+                {formatVND(remainingAmount)}
+              </strong>
             </div>
           )}
 
-          <div className="flex justify-between gap-2">
-            <span className="text-brown/70">Nội dung CK</span>
-            <strong className="text-right">{transferNote}</strong>
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="shrink-0 whitespace-nowrap text-brown/70">
+              Nội dung CK
+            </span>
+            <strong className="min-w-0 text-right [overflow-wrap:anywhere]">
+              {transferNote}
+            </strong>
           </div>
         </div>
       </div>
