@@ -12,7 +12,7 @@ function getCurrentPage() {
   if (path === "/admin/login") return "admin-login";
   if (path === "/admin/dashboard") return "admin-dashboard";
 
-  return "entry";
+  return "menu";
 }
 
 export default function App() {

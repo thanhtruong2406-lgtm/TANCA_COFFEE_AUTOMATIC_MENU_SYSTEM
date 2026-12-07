@@ -1,6 +1,7 @@
-
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { getMenuProducts } from "../../services/productApi.js";
+import { syncCartWithProducts } from "../../services/cartSync.js";
 
 // Import custom hook quản lý trạng thái Intro
 import useIntro from "./hooks/useIntro.js";
@@ -40,6 +41,8 @@ function HomePage() {
 
   // Quản lý trạng thái đóng/mở giỏ hàng
   const [isBasketOpen, setIsBasketOpen] = useState(false);
+  const [cartSyncNotice, setCartSyncNotice] = useState("");
+  const [cartSyncStatus, setCartSyncStatus] = useState("idle");
 
   // Quản lý danh sách món trong giỏ hàng (đồng bộ với localStorage)
   const [basketItems, setBasketItems] = useState(() => {
@@ -53,12 +56,27 @@ function HomePage() {
           item &&
           typeof item.id === "string" &&
           Number(item.quantity) > 0 &&
-          Number(item.price) >= 0
+          Number(item.price) >= 0,
       );
     } catch {
       return [];
     }
   });
+
+  // Các ref giữ giỏ hàng/trang mới nhất khi chờ phản hồi API.
+  const basketRef = useRef(basketItems);
+  const pageRef = useRef(activePage);
+  const syncPromiseRef = useRef(null);
+  const pendingNoticeRef = useRef("");
+  const checkoutTransitionRef = useRef(false);
+
+  useEffect(() => {
+    basketRef.current = basketItems;
+  }, [basketItems]);
+
+  useEffect(() => {
+    pageRef.current = activePage;
+  }, [activePage]);
 
   const [depositAgreed, setDepositAgreed] = useState(false);
 
@@ -70,6 +88,101 @@ function HomePage() {
       // Bỏ qua lỗi lưu trữ nếu trình duyệt chặn
     }
   }, [basketItems]);
+
+  // Đồng bộ dữ liệu giỏ hàng từ API, dùng chung cho polling và nút thanh toán.
+  const refreshCart = useCallback(() => {
+    if (syncPromiseRef.current) {
+      return syncPromiseRef.current;
+    }
+
+    const request = (async () => {
+      if (basketRef.current.length === 0) {
+        setCartSyncStatus("idle");
+        return { ok: true, items: [], notices: [], unavailable: false };
+      }
+
+      setCartSyncStatus("checking");
+
+      try {
+        const products = await getMenuProducts();
+        const currentItems = basketRef.current;
+        const result = syncCartWithProducts(currentItems, products);
+        const notices = result.notices || [];
+        const unavailable = result.items.some((item) => item.unavailable);
+
+        if (result.items !== currentItems) {
+          basketRef.current = result.items;
+          setBasketItems(result.items);
+        }
+
+        if (notices.length > 0) {
+          const message = notices.join(" ");
+          pendingNoticeRef.current = message;
+          setCartSyncNotice(message);
+        }
+
+        // Nếu sản phẩm thay đổi giữa lúc khách nhập thông tin thanh toán,
+        // quay về giỏ để khách xem lại.
+        if (
+          pageRef.current === "checkout" &&
+          (notices.length > 0 || unavailable)
+        ) {
+          pageRef.current = "menu";
+          setActivePage("menu");
+          setIsBasketOpen(true);
+        }
+
+        setCartSyncStatus("ok");
+
+        return {
+          ok: true,
+          items: result.items,
+          notices,
+          unavailable,
+        };
+      } catch (error) {
+        console.error("Lỗi đồng bộ giỏ hàng:", error);
+        setCartSyncStatus("error");
+        return { ok: false, error };
+      }
+    })();
+
+    syncPromiseRef.current = request;
+    void request.finally(() => {
+      if (syncPromiseRef.current === request) {
+        syncPromiseRef.current = null;
+      }
+    });
+
+    return request;
+  }, []);
+
+  // Khi thay đổi giỏ, lấy lại dữ liệu. Không reset timer mỗi lần đổi giá.
+  useEffect(() => {
+    if (basketItems.length === 0) {
+      pendingNoticeRef.current = "";
+      setCartSyncNotice("");
+      setCartSyncStatus("idle");
+      return;
+    }
+
+    void refreshCart();
+  }, [basketItems, refreshCart]);
+
+  // Đồng bộ định kỳ, và khi khách quay lại tab trình duyệt.
+  useEffect(() => {
+    const handleFocus = () => {
+      void refreshCart();
+    };
+
+    const intervalId = window.setInterval(handleFocus, 15000);
+    window.addEventListener("focus", handleFocus);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", handleFocus);
+    };
+  }, [refreshCart]);
 
   // Kiểm soát trạng thái lật trang sách
   const [flipping, setFlipping] = useState(false);
@@ -145,6 +258,8 @@ function HomePage() {
   // Xóa món khỏi giỏ hàng
   const handleRemoveItem = (itemId) => {
     const nextItems = basketItems.filter((item) => item.id !== itemId);
+    pendingNoticeRef.current = "";
+    setCartSyncNotice("");
     setBasketItems(nextItems);
     if (countCups(nextItems) <= 10) {
       setDepositAgreed(false);
@@ -153,14 +268,68 @@ function HomePage() {
 
   // Xóa toàn bộ giỏ hàng
   const handleClearBasket = () => {
+    pendingNoticeRef.current = "";
+    setCartSyncNotice("");
     setBasketItems([]);
     setDepositAgreed(false);
   };
 
-  // Chuyển sang trang thanh toán
-  const handleProceedToCheckout = () => {
-    setIsBasketOpen(false);
-    goToPage("checkout");
+  // Kiểm tra lại dữ liệu trước khi sang trang thanh toán.
+  const handleProceedToCheckout = async () => {
+    if (checkoutTransitionRef.current || basketRef.current.length === 0) {
+      return;
+    }
+
+    checkoutTransitionRef.current = true;
+
+    try {
+      const result = await refreshCart();
+
+      if (!result.ok) {
+        window.alert(
+          "Không kết nối được máy chủ để kiểm tra giỏ hàng. Vui lòng thử lại.",
+        );
+        return;
+      }
+
+      if (result.unavailable) {
+        window.alert(
+          "Giỏ hàng có sản phẩm đã ngừng bán hoặc bị xóa. Vui lòng xóa món đó trước khi thanh toán.",
+        );
+        return;
+      }
+
+      // Admin vừa đổi tên/giá: yêu cầu khách kiểm tra lại trước khi đi tiếp.
+      // Backend xác minh giá và tùy chọn trên từng món.
+      const verifyResponse = await fetch("/api/cart/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items: result.items }),
+      });
+      const verification = await verifyResponse.json().catch(() => null);
+      if (!verifyResponse.ok || !verification?.valid) {
+        window.alert(
+          verification?.message ||
+            "Giỏ hàng đã thay đổi hoặc tùy chọn chưa hợp lệ. Vui lòng kiểm tra lại.",
+        );
+        return;
+      }
+
+      if (pendingNoticeRef.current) {
+        window.alert(
+          `Giỏ hàng đã được cập nhật. Vui lòng kiểm tra lại trước khi thanh toán.\n\n${pendingNoticeRef.current}`,
+        );
+        pendingNoticeRef.current = "";
+        setCartSyncNotice("");
+        return;
+      }
+
+      // Giữ nguyên các lựa chọn của khách và mở ST3 Checkout.
+      setIsBasketOpen(false);
+      goToPage("checkout");
+    } finally {
+      checkoutTransitionRef.current = false;
+    }
   };
 
   // Xử lý hoàn tất đặt hàng / thanh toán
@@ -174,13 +343,20 @@ function HomePage() {
     depositAmount,
     remainingAmount,
   }) => {
-    if (basketItems.length === 0) return null;
+    // Chặn các trường hợp rõ ràng không hợp lệ ở giao diện.
+    // Backend vẫn bắt buộc phải xác minh lại đơn/giá/khả dụng.
+    if (
+      basketItems.length === 0 ||
+      basketItems.some((item) => item.unavailable) ||
+      cartSyncStatus === "error"
+    ) {
+      return null;
+    }
 
-    const orderCode =
-      code || `#CF${Math.floor(1000 + Math.random() * 9000)}`;
+    const orderCode = code || `#CF${Math.floor(1000 + Math.random() * 9000)}`;
     const total = basketItems.reduce(
       (sum, item) => sum + item.price * item.quantity,
-      0
+      0,
     );
 
     const newOrder = {
@@ -206,7 +382,7 @@ function HomePage() {
   const totalCount = countCups(basketItems);
   const totalAmount = basketItems.reduce(
     (sum, item) => sum + item.price * item.quantity,
-    0
+    0,
   );
 
   // =========================
@@ -228,28 +404,17 @@ function HomePage() {
       {/* Hiển thị nội dung theo trang đang được chọn */}
       <AnimatePresence mode="wait">
         {activePage === "home" ? (
-          <motion.div
-            key="home"
-            {...pageTransition}
-          >
+          <motion.div key="home" {...pageTransition}>
             {/* Banner giới thiệu TANCA COFFEE */}
-            <HomeBanner
-              onExploreMenu={() => goToPage("menu")}
-            />
+            <HomeBanner onExploreMenu={() => goToPage("menu")} />
           </motion.div>
         ) : activePage === "menu" ? (
-          <motion.div
-            key="menu"
-            {...pageTransition}
-          >
+          <motion.div key="menu" {...pageTransition}>
             {/* ST2 - Danh sách đồ uống */}
             <MenuPage onAddToCart={handleAddToCart} />
           </motion.div>
         ) : (
-          <motion.div
-            key="checkout"
-            {...pageTransition}
-          >
+          <motion.div key="checkout" {...pageTransition}>
             {/* ST3 - Thông tin & Thanh toán */}
             <CheckoutInfoPage
               items={basketItems}
@@ -274,7 +439,20 @@ function HomePage() {
         onRemoveItem={handleRemoveItem}
         onClearBasket={handleClearBasket}
         onProceedToCheckout={handleProceedToCheckout}
+        syncNotice={cartSyncNotice}
+        syncStatus={cartSyncStatus}
       />
+
+      {/* Liên kết Admin riêng biệt với Menu khách hàng */}
+      {started && activePage === "home" && (
+        <a
+          href="/admin/login"
+          aria-label="Đăng nhập khu vực quản trị TANCA COFFEE"
+          className="fixed bottom-3 right-4 z-20 rounded-full border border-brown/15 bg-beige/90 px-3 py-1.5 text-xs font-medium text-brown/70 shadow-sm backdrop-blur-sm transition-colors hover:bg-beige hover:text-brown"
+        >
+          Quản trị
+        </a>
+      )}
     </div>
   );
 
@@ -292,9 +470,7 @@ function HomePage() {
     <PageFlipTransition
       flipping={flipping}
       onComplete={handleFlipComplete}
-      currentPage={
-        <IntroScene onStart={handleStart} />
-      }
+      currentPage={<IntroScene onStart={handleStart} />}
       nextPage={mainContent}
     />
   );

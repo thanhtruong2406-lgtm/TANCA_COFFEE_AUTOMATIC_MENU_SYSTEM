@@ -1,4 +1,5 @@
-import { Coffee, Leaf, Citrus, Sprout, Flame, CakeSlice } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Coffee, Leaf, Citrus, Sprout, Flame, CakeSlice, Shapes } from "lucide-react";
 
 // Icon tương ứng với từng danh mục
 const categoryIcons = {
@@ -22,14 +23,17 @@ const categoryColors = {
 
 function CategoryCard({ category, onClick }) {
   // Lấy icon dựa trên ID danh mục
-  const Icon = categoryIcons[category.id] || Coffee;
+  const Icon = categoryIcons[category.id] || Shapes;
+  const [logoFailed, setLogoFailed] = useState(false);
+  useEffect(() => setLogoFailed(false), [category.logoUrl]);
+  const showLogo = Boolean(category.logoUrl) && !logoFailed;
 
   return (
     <button
       type="button"
       onClick={(event) => onClick?.(category.id, event.currentTarget)}
       style={{
-        backgroundColor: categoryColors[category.id],
+        backgroundColor: categoryColors[category.id] || category.cardBg || "#E7D3BB",
       }}
       className="
         group relative
@@ -52,15 +56,22 @@ function CategoryCard({ category, onClick }) {
         active:scale-95
       "
     >
-      {/* Icon danh mục */}
-      <Icon
-        size={28}
-        strokeWidth={1.7}
-        className="
-          transition-transform duration-500
-          group-hover:scale-110
-        "
-      />
+      {/* Nếu Admin đã upload logo thì ưu tiên logo; nếu lỗi ảnh, fallback về icon cũ. */}
+      {showLogo ? (
+        <img
+          src={category.logoUrl}
+          alt=""
+          draggable={false}
+          onError={() => setLogoFailed(true)}
+          className="h-8 w-8 object-contain transition-transform duration-500 group-hover:scale-110"
+        />
+      ) : (
+        <Icon
+          size={28}
+          strokeWidth={1.7}
+          className="transition-transform duration-500 group-hover:scale-110"
+        />
+      )}
 
       {/* Tên danh mục sử dụng font viết tay */}
       <h3

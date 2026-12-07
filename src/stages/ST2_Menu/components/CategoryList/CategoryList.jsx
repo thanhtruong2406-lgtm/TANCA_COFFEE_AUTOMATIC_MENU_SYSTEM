@@ -1,16 +1,11 @@
 import CategoryCard from "../CategoryCard/CategoryCard.jsx";
-import categories from "../../data/categories.js";
 
-function CategoryList({ onSelectCategory }) {
+function CategoryList({ categories = [], onSelectCategory }) {
   return (
     <div
       className="
-        mx-auto grid
+        mx-auto flex flex-wrap justify-center
         w-full max-w-[890px]
-
-        grid-cols-2
-        sm:grid-cols-3
-        lg:grid-cols-6
 
         gap-3 lg:gap-4
 
@@ -18,13 +13,16 @@ function CategoryList({ onSelectCategory }) {
         px-2
       "
     >
-      {/* Hiển thị 5 danh mục đồ uống */}
       {categories.map((category) => (
-        <CategoryCard
+        <div
           key={category.id}
-          category={category}
-          onClick={onSelectCategory}
-        />
+          className="w-[calc(50%-0.375rem)] sm:w-[calc(33.333%-0.5rem)] lg:w-[132px]"
+        >
+          <CategoryCard
+            category={category}
+            onClick={onSelectCategory}
+          />
+        </div>
       ))}
     </div>
   );

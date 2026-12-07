@@ -13,6 +13,8 @@ function ShoppingBasket({
   onRemoveItem,
   onClearBasket,
   onProceedToCheckout,
+  syncNotice = "",
+  syncStatus = "idle",
 }) {
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -32,6 +34,8 @@ function ShoppingBasket({
   }, [isOpen, onClose]);
 
   const isEmpty = items.length === 0;
+  const checkoutBlocked =
+    isEmpty || items.some((item) => item.unavailable) || syncStatus !== "ok";
   const totalCups = items.reduce((sum, item) => sum + item.quantity, 0);
 
   return (
@@ -97,6 +101,13 @@ function ShoppingBasket({
               </div>
             </div>
 
+            {(syncNotice || syncStatus === "error") && (
+              <p role="status" className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                {syncStatus === "error"
+                  ? "Chưa xác minh được giỏ hàng với server. Tạm thời không thể thanh toán."
+                  : syncNotice}
+              </p>
+            )}
             {
               // basketItems
             }
@@ -126,6 +137,11 @@ function ShoppingBasket({
                           <p className="text-sm font-bold leading-snug">
                             {item.name}
                           </p>
+                          {item.unavailable && (
+                            <p className="mt-1 text-xs font-bold text-red-600">
+                              Món này đã ngừng bán hoặc bị xóa. Vui lòng loại khỏi giỏ.
+                            </p>
+                          )}
                           {item.details && (
                             <p className="mt-0.5 text-xs leading-relaxed text-brown/65">
                               {item.details}
@@ -190,7 +206,7 @@ function ShoppingBasket({
               </div>
               <button
                 type="button"
-                disabled={isEmpty}
+                disabled={checkoutBlocked}
                 onClick={onProceedToCheckout}
                 className="w-full cursor-pointer rounded-full bg-brown py-3 font-bold text-beige transition-colors hover:bg-[#543D2C] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-brown"
               >

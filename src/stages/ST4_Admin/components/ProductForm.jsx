@@ -1,3 +1,4 @@
+import { listAdminCategories } from "../services/adminApi.js"; // TANCA_CATEGORY_MANAGER_V1
 import React, { useEffect, useState } from "react";
 import { Plus, Save } from "lucide-react";
 
@@ -11,13 +12,6 @@ const INITIAL_FORM = {
   available: true,
 };
 
-const CATEGORIES = [
-  { value: "coffee", label: "Cà phê" },
-  { value: "matcha", label: "Matcha" },
-  { value: "fruit-tea", label: "Trà trái cây" },
-  { value: "detox", label: "Detox" },
-  { value: "hot-trend", label: "Hot Trend" },
-];
 
 export default function ProductForm({
   onCreated,
@@ -30,6 +24,30 @@ export default function ProductForm({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [uploadingImage, setUploadingImage] = useState(false);
+
+  const [categoryOptions, setCategoryOptions] = useState([]);
+  useEffect(() => {
+    let mounted = true;
+    listAdminCategories().then((items) => {
+      if (!mounted) return;
+      const options = items.filter((item) => item.visible)
+        .map((item) => ({ value: item.slug, label: item.name }));
+      setCategoryOptions(options);
+      // Giữ nguyên danh mục của món đang sửa, kể cả khi đã bị ẩn.
+      if (!editingProduct) {
+        setForm((previous) => options.some((item) => item.value === previous.category)
+          ? previous
+          : { ...previous, category: options[0]?.value || "" });
+      }
+    }).catch((err) => { if (mounted) setError("Lỗi tải danh mục: " + err.message); });
+    return () => { mounted = false; };
+  }, [editingProduct]);
+
+  const selectOptions = categoryOptions.some((c) => c.value === form.category)
+    ? categoryOptions
+    : (editingProduct && form.category
+      ? [...categoryOptions, { value: form.category, label: form.category + " (đang ẩn hoặc danh mục cũ)" }]
+      : categoryOptions);
 
   // Khi chọn sửa món, tự điền thông tin cũ vào form
   useEffect(() => {
@@ -131,6 +149,11 @@ export default function ProductForm({
       return;
     }
 
+    if (!form.category || !selectOptions.some((item) => item.value === form.category)) {
+      setError("Bạn cần tạo hoặc chọn một danh mục hợp lệ trước khi lưu sản phẩm.");
+      return;
+    }
+
     const product = {
       name: form.name.trim(),
       category: form.category,
@@ -174,7 +197,7 @@ export default function ProductForm({
       } else {
         // Thêm sản phẩm mới
         onCreated?.(data.product);
-        setForm({ ...INITIAL_FORM });
+        setForm({ ...INITIAL_FORM, category: categoryOptions[0]?.value || "" });
         setMessage("Thêm sản phẩm thành công!");
       }
     } catch (err) {
@@ -221,7 +244,7 @@ export default function ProductForm({
             value={form.category}
             onChange={(e) => updateField("category", e.target.value)}
           >
-            {CATEGORIES.map((category) => (
+            {selectOptions.map((category) => (
               <option key={category.value} value={category.value}>
                 {category.label}
               </option>

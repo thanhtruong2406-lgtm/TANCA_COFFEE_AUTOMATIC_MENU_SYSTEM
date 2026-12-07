@@ -18,7 +18,7 @@ function useDrinkCustomization(drink) {
     setSelectedToppings((prev) =>
       prev.includes(toppingId)
         ? prev.filter((id) => id !== toppingId)
-        : [...prev, toppingId]
+        : [...prev, toppingId],
     );
   };
 
@@ -93,6 +93,14 @@ function useDrinkCustomization(drink) {
       return {
         id: `${drink.id}-${fillingObj?.id || "default"}-${utensil}-${servingType}-${trimmedNote}`,
         drinkId: drink.id,
+        // Liên kết sản phẩm trong giỏ hàng với SQLite
+        productId: drink.productId ?? null,
+        // Giữ mã Menu gốc nếu sản phẩm đã được liên kết với SQLite
+        menuId: drink.menuId ?? drink.id,
+
+        // Lưu giá và tên gốc để đồng bộ khi Admin chỉnh sửa
+        basePrice: drink.price,
+        baseName: drink.name,
         customization: {
           filling: fillingObj?.id || null,
           servingTemp: tempLabel,
@@ -117,6 +125,13 @@ function useDrinkCustomization(drink) {
     return {
       id: `${drink.id}-${size}-${sweetness}-${ice}-${[...selectedToppings].sort().join(",")}-${servingType}-${trimmedNote}`,
       drinkId: drink.id,
+      // Liên kết sản phẩm trong giỏ hàng với SQLite
+      productId: drink.productId ?? null,
+      menuId: drink.menuId ?? drink.id,
+
+      // Lưu giá và tên gốc để đồng bộ khi Admin chỉnh sửa
+      basePrice: drink.price,
+      baseName: drink.name,
       customization: {
         size,
         sweetness,

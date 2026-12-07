@@ -20,6 +20,26 @@ const PRODUCT_CATEGORIES = [
 
 export default function ProductsPage() {
   const [products, setProducts] = useState([]);
+  // TANCA_DYNAMIC_CATEGORY_FILTER_V14: lấy danh mục động từ SQLite.
+  const [serverCategories, setServerCategories] = useState([]);
+
+  async function loadCategories() {
+    try {
+      const response = await fetch("/api/admin/categories", {
+        credentials: "same-origin",
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const rows = await response.json();
+      if (!Array.isArray(rows)) throw new Error("Danh sách danh mục không hợp lệ");
+      setServerCategories(rows.filter(
+        (row) => typeof row?.slug === "string" && typeof row?.name === "string"
+      ));
+    } catch (err) {
+      console.warn("Không tải được danh mục Admin, sử dụng danh mục dự phòng:", err.message);
+    }
+  }
+
+
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -57,6 +77,7 @@ export default function ProductsPage() {
 
   useEffect(() => {
     loadProducts();
+    loadCategories();
   }, []);
 
   // Khi Admin tạo sản phẩm mới
@@ -159,6 +180,22 @@ export default function ProductsPage() {
     }
   };
 
+  // Danh mục hiển thị trong Admin phải phụ thuộc vào dữ liệu thật,
+  // không chỉ 6 giá trị viết cố định trong PRODUCT_CATEGORIES.
+  const categoryMap = new Map();
+  PRODUCT_CATEGORIES.filter((c) => c.id !== "all")
+    .forEach((c) => categoryMap.set(c.id, c.name));
+  serverCategories.forEach((c) => categoryMap.set(c.slug, c.name));
+  products.forEach((p) => {
+    if (p.category && !categoryMap.has(p.category)) {
+      categoryMap.set(p.category, p.category);
+    }
+  });
+  const filterCategories = [
+    { id: "all", name: "Tất cả" },
+    ...Array.from(categoryMap, ([id, name]) => ({ id, name })),
+  ];
+
   // Chỉ lọc sản phẩm để hiển thị, không thay đổi SQLite
   const filteredProducts =
     selectedCategoryFilter === "all"
@@ -207,7 +244,7 @@ export default function ProductsPage() {
               </h3>
 
               <div className="flex flex-wrap gap-2">
-                {PRODUCT_CATEGORIES.map((category) => {
+                {filterCategories.map((category) => {
                   const active = selectedCategoryFilter === category.id;
 
                   return (
@@ -238,7 +275,7 @@ export default function ProductsPage() {
 
           <button
             type="button"
-            onClick={loadProducts}
+            onClick={() => { loadProducts(); loadCategories(); }}
             disabled={loading}
             className="flex items-center gap-2 rounded-xl border border-[#DCC7B1] px-4 py-2 text-sm hover:bg-[#F8F1E7] disabled:opacity-60"
           >

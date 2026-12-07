@@ -1,7 +1,7 @@
 
  // Lấy các sản phẩm đang bán từ backend TANCA
 export async function getMenuProducts() {
-  const response = await fetch("/api/products");
+  const response = await fetch("/api/catalog/products");
 
   if (!response.ok) {
     throw new Error(

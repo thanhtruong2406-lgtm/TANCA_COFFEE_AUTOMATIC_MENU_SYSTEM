@@ -9,6 +9,7 @@ import {
   Sprout,
   Flame,
   CakeSlice,
+  Shapes,
 } from "lucide-react";
 
 // Icon của từng danh mục
@@ -29,7 +30,7 @@ function ZoomTransition({
   const layerRef = useRef(null);
 
   const Icon =
-    categoryIcons[transition.category.id];
+    categoryIcons[transition.category.id] || Shapes;
 
   useLayoutEffect(() => {
     const layer = layerRef.current;
@@ -62,7 +63,7 @@ function ZoomTransition({
           width: `${window.innerWidth}px`,
           height: `${window.innerHeight}px`,
           borderRadius: "0px",
-          backgroundColor: category.theme.background,
+          backgroundColor: category.theme?.background || "#F5EBDD",
         },
       ],
       {

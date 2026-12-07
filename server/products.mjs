@@ -126,6 +126,12 @@ router.post("/admin/products", requireAdmin, (req, res) => {
       });
     }
 
+    // TANCA_CATEGORY_VALIDATE_V1: chỉ cho phép tạo sản phẩm thuộc danh mục hiện hành.
+    if (!db.prepare("SELECT 1 FROM categories WHERE slug = ? AND visible = 1")
+      .get(category.trim())) {
+      return res.status(400).json({ message: "Danh mục không tồn tại hoặc đang bị ẩn." });
+    }
+
     // Lưu vào SQLite bằng prepared statement
     const result = db
       .prepare(
@@ -226,6 +232,13 @@ router.patch("/admin/products/:id", requireAdmin, (req, res) => {
       return res.status(400).json({
         message: "Thông tin cập nhật không hợp lệ",
       });
+    }
+
+    // Nếu chuyển danh mục, danh mục đích phải tồn tại và đang hiển thị.
+    if (category.trim() !== current.category &&
+      !db.prepare("SELECT 1 FROM categories WHERE slug = ? AND visible = 1")
+        .get(category.trim())) {
+      return res.status(400).json({ message: "Danh mục đích không tồn tại hoặc đang bị ẩn." });
     }
 
     db.prepare(

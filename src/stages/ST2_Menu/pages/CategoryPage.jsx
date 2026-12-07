@@ -3,6 +3,7 @@ import DrinkCarousel from "../components/DrinkCarousel/DrinkCarousel.jsx";
 import CategoryList from "../components/CategoryList/CategoryList.jsx";
 
 function CategoryPage({
+  categories = [],
   activeCategory,
   onSelectCategory,
   drinks = [],
@@ -28,6 +29,7 @@ function CategoryPage({
 
         {/* Tái sử dụng 5 nút danh mục từ Menu Overview */}
         <CategoryList
+          categories={categories}
           onSelectCategory={onSelectCategory}
         />
 
@@ -61,12 +63,18 @@ function CategoryPage({
         </div>
 
         {/* Giữ nguyên danh sách sản phẩm của thành viên 2 */}
-        <DrinkCarousel
-          drinks={drinks}
-          accentColor={activeCategory?.accentColor}
-          selectedDrinkId={selectedDrinkId}
-          onSelectDrink={onSelectDrink}
-        />
+        {drinks.length === 0 ? (
+          <div className="rounded-2xl border border-brown/15 bg-white/70 px-6 py-12 text-center text-brown">
+            Danh mục này chưa có sản phẩm đang bán. Hãy quay lại để xem các món khác nhé!
+          </div>
+        ) : (
+          <DrinkCarousel
+            drinks={drinks}
+            accentColor={activeCategory?.accentColor}
+            selectedDrinkId={selectedDrinkId}
+            onSelectDrink={onSelectDrink}
+          />
+        )}
 
       </div>
 

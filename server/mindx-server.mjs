@@ -1,10 +1,13 @@
 import express from "express";
+
 import tancaChatRouter from "./tanca-chat.mjs";
+import categoriesRouter from "./categories.mjs"; // TANCA_CATEGORY_MANAGER_V1
 import dotenv from "dotenv";
 import cookieParser from "cookie-parser";
 import adminAuthRouter from "./admin-auth.mjs";
 import { fileURLToPath } from "node:url";
 import productRouter from "./products.mjs";
+import tancaV2Router from "./tanca-orders-v2.mjs";
 import ordersRouter from "./orders.mjs";
 import uploadImagesRouter, {
   UPLOAD_DIR,
@@ -25,9 +28,11 @@ app.use(cookieParser());
 
 // BƯỚC 3: Đăng ký API Admin
 app.use("/api", tancaChatRouter);
+app.use("/api", categoriesRouter);
 app.use("/api/admin", adminAuthRouter);
 // API quản lý và hiển thị sản phẩm
 app.use("/api", productRouter);
+app.use(tancaV2Router); // Không liên quan chatbot AI
 app.use("/api", ordersRouter);
 
 const PORT = Number(process.env.PORT || 4000);

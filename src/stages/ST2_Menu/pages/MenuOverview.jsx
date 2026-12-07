@@ -5,6 +5,7 @@ import CategoryList from "../components/CategoryList/CategoryList.jsx";
 
 // Trang tổng quan của Menu TANCA COFFEE
 function MenuOverview({
+  categories = [],
   onOpenBestSeller,
   onSelectCategory,
 }) {
@@ -63,6 +64,7 @@ function MenuOverview({
 
           {/* Truyền sự kiện chọn danh mục */}
           <CategoryList
+            categories={categories}
             onSelectCategory={onSelectCategory}
           />
         </section>

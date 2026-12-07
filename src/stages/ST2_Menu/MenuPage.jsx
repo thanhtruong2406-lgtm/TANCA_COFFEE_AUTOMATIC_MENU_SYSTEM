@@ -11,55 +11,70 @@ import ZoomTransition from "./components/PageTransition/ZoomTransition.jsx";
 import categories from "./data/categories.js";
 import { CATEGORIES, DRINKS } from "./data/drinks.js";
 
-// Ghép thông tin giao diện của ST2.1 với hình nền và dữ liệu của ST2.2.
-const menuCategories = categories.map((category) => ({
+// Giữ nguyên giao diện của 6 danh mục cũ; tên và trạng thái lấy từ SQLite.
+const originalCategories = categories.map((category) => ({
   ...category,
   ...CATEGORIES.find((item) => item.id === category.id),
 }));
-const findCategory = (id) => menuCategories.find((item) => item.id === id);
+
+// Giao diện mặc định cho danh mục do Admin tạo mới.
+const NEW_CATEGORY_STYLE = {
+  theme: {
+    primary: "#795B46",
+    secondary: "#E7D3BB",
+    background: "#F5EBDD",
+    text: "#6B4F3A",
+  },
+  accentColor: "#795B46",
+  panelBg: "#F1E1D0",
+  cardBg: "#E7D3BB",
+  subtitle: "Khám phá các món trong danh mục này",
+};
+
+function mergeMenuCategory(row) {
+  const original = originalCategories.find((item) => item.id === row.slug);
+  return {
+    ...(original || NEW_CATEGORY_STYLE),
+    id: row.slug,
+    name: row.name,
+    logoUrl: typeof row.logoUrl === "string" ? row.logoUrl : "",
+    subtitle: row.description || original?.subtitle || NEW_CATEGORY_STYLE.subtitle,
+    productCount: Number(row.productCount) || 0,
+  };
+}
 
 /**
  * Chuyển sản phẩm từ SQLite sang cấu trúc món của ST2.
  * Không sửa dữ liệu DRINKS có sẵn.
  */
-function mapAdminProductToDrink(product) {
-  if (!product || product.available === false) {
-    return null;
-  }
 
-  // Chỉ hiển thị sản phẩm thuộc danh mục ST2 hỗ trợ
-  const category = menuCategories.find((item) => item.id === product.category);
-
+function mapAdminProductToDrink(product, menuCategories) {
+  if (!product || product.available === false) return null;
+  const id = Number(product.id);
   const price = Number(product.price);
-  const productId = Number(product.id);
+  const category = menuCategories.find((x) => x.id === product.category);
+  if (!category || !Number.isSafeInteger(id) || id <= 0 ||
+      !Number.isSafeInteger(price) || price <= 0 ||
+      typeof product.name !== "string" || !product.name.trim()) return null;
 
-  if (
-    !category ||
-    !Number.isSafeInteger(productId) ||
-    productId <= 0 ||
-    typeof product.name !== "string" ||
-    !product.name.trim() ||
-    !Number.isSafeInteger(price) ||
-    price <= 0
-  ) {
-    return null;
-  }
-
-  // Nếu Admin chưa upload ảnh, dùng ảnh sẵn có cùng danh mục
-  const fallbackImage =
-    DRINKS.find((drink) => drink.categoryId === product.category)?.image || "";
-
+  const template = DRINKS.find((drink) => drink.id === product.menuId);
   return {
-    id: `admin-${productId}`,
-    productId,
+    ...template,
+    id: template?.id || `admin-${id}`,
+    productId: id,
+    menuId: product.menuId || `admin-${id}`,
     categoryId: product.category,
     name: product.name,
     price,
-    image: product.imageUrl || fallbackImage,
-    story: product.description || "",
+    image: product.imageUrl || template?.image ||
+      DRINKS.find((x) => x.categoryId === product.category)?.image || "",
+    story: product.description || template?.story || "",
     ingredients: Array.isArray(product.ingredients)
-      ? product.ingredients.join(", ")
-      : "",
+      ? product.ingredients.join(", ") : template?.ingredients || "",
+    badge: product.badge || template?.badge || "",
+    servingTemp: product.servingTemp || template?.servingTemp || "",
+    fillings: product.fillings || template?.fillings || [],
+    slideImages: product.slideImages || template?.slideImages || [],
   };
 }
 
@@ -71,49 +86,77 @@ function MenuPage({ onAddToCart }) {
   const [transition, setTransition] = useState(null);
   const busyRef = useRef(false);
 
-  // Danh sách sản phẩm do Admin quản lý trong SQLite
+  // Danh sách sản phẩm và danh mục do Admin quản lý trong SQLite.
   const [adminProducts, setAdminProducts] = useState([]);
+  // null = chưa tải được API; lúc đó giữ 6 danh mục cũ để Menu không trống.
+  const [serverCategories, setServerCategories] = useState(null);
 
-  // Tải sản phẩm khi mở Menu và cập nhật định kỳ
+  const menuCategories = useMemo(
+    () => serverCategories === null
+      ? originalCategories
+      : serverCategories.map(mergeMenuCategory),
+    [serverCategories],
+  );
+  const findCategory = useCallback(
+    (id) => menuCategories.find((item) => item.id === id),
+    [menuCategories],
+  );
+
+  // Tải cả danh mục lẫn sản phẩm; hai API độc lập để một lỗi
+  // không cản trở dữ liệu còn lại. Cập nhật khi mở Menu và mỗi 15 giây.
   useEffect(() => {
     let active = true;
 
-    async function refreshProducts() {
-      try {
-        const products = await getMenuProducts();
+    async function refreshCatalog() {
+      const [categoriesResult, productsResult] = await Promise.allSettled([
+        fetch("/api/categories", { credentials: "same-origin" }).then(async (response) => {
+          if (!response.ok) throw new Error(`Category API HTTP ${response.status}`);
+          const rows = await response.json();
+          if (!Array.isArray(rows)) throw new Error("Dữ liệu danh mục không hợp lệ");
+          return rows.filter((row) =>
+            typeof row?.slug === "string" && row.slug.trim() &&
+            typeof row.name === "string" && row.name.trim()
+          );
+        }),
+        getMenuProducts(),
+      ]);
 
-        if (active) {
-          setAdminProducts(products);
-        }
-      } catch (error) {
-        // Nếu backend lỗi, vẫn giữ Menu hiện có
-        console.error("Lỗi đồng bộ sản phẩm TANCA:", error);
+      if (!active) return;
+      if (categoriesResult.status === "fulfilled") {
+        setServerCategories(categoriesResult.value);
+      } else {
+        // Dữ liệu trước đó vẫn được giữ nếu máy chủ tạm ngắt.
+        console.error("Không tải được danh mục TANCA:", categoriesResult.reason);
+      }
+      if (productsResult.status === "fulfilled" && Array.isArray(productsResult.value)) {
+        setAdminProducts(productsResult.value);
+      } else {
+        console.error("Không tải được sản phẩm TANCA:",
+          productsResult.status === "rejected" ? productsResult.reason : "Sai định dạng");
       }
     }
 
-    refreshProducts();
-
-    // Kiểm tra thay đổi mỗi 15 giây
-    const intervalId = window.setInterval(refreshProducts, 15000);
-
-    // Kiểm tra lại khi khách quay về tab Menu
-    window.addEventListener("focus", refreshProducts);
+    refreshCatalog();
+    const intervalId = window.setInterval(refreshCatalog, 15000);
+    window.addEventListener("focus", refreshCatalog);
 
     return () => {
       active = false;
       window.clearInterval(intervalId);
-      window.removeEventListener("focus", refreshProducts);
+      window.removeEventListener("focus", refreshCatalog);
     };
   }, []);
 
-  // Chuyển dữ liệu từ Admin sang định dạng ST2
+  // Chỉ hiển thị sản phẩm thuộc danh mục đang công khai trên Menu.
   const adminDrinks = useMemo(
-    () => adminProducts.map(mapAdminProductToDrink).filter(Boolean),
-    [adminProducts],
+    () => adminProducts
+      .map((product) => mapAdminProductToDrink(product, menuCategories))
+      .filter(Boolean),
+    [adminProducts, menuCategories],
   );
 
   // Ghép món ST2 có sẵn với các món từ SQLite
-  const allDrinks = useMemo(() => [...DRINKS, ...adminDrinks], [adminDrinks]);
+  const allDrinks = useMemo(() => adminDrinks, [adminDrinks]);
 
   // Giữ hiệu ứng Zoom đã có: lấy vị trí và ảnh thực tế của nút được bấm.
   const startZoom = (element, category, destination, drink = null) => {
@@ -208,6 +251,19 @@ function MenuPage({ onAddToCart }) {
       setPage("category");
     }
   }, [page, selectedDrink, allDrinks]);
+
+  // Nếu Admin ẩn/xóa danh mục khi khách đang xem, quay về Menu.
+  useEffect(() => {
+    if (
+      (page === "category" || page === "drink") &&
+      activeCategoryId &&
+      !menuCategories.some((item) => item.id === activeCategoryId)
+    ) {
+      setSelectedDrink(null);
+      setActiveCategoryId(null);
+      setPage("overview");
+    }
+  }, [page, activeCategoryId, menuCategories]);
   const activeCategory = findCategory(activeCategoryId);
 
   const categoryDrinks = allDrinks.filter(
@@ -223,6 +279,7 @@ function MenuPage({ onAddToCart }) {
     <>
       {page === "overview" && (
         <MenuOverview
+          categories={menuCategories}
           onSelectCategory={handleSelectCategory}
           onOpenBestSeller={handleOpenBestSeller}
         />
@@ -258,7 +315,7 @@ function MenuPage({ onAddToCart }) {
                 />
               </div>
             ) : (
-              selectedDrink && (
+              selectedDrink && liveSelectedDrink && (
                 <DrinkDetailPage
                   key={liveSelectedDrink.id}
                   drink={liveSelectedDrink}

@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from "react";
 import ProductsPage from "./pages/ProductsPage.jsx";
+import CategoriesPage from "./pages/CategoriesPage.jsx";
+import AnalyticsPanel from "./components/AnalyticsPanel.jsx";
 import OrdersPage from "./pages/OrdersPage.jsx";
 import {
   Coffee,
   LayoutDashboard,
   PackagePlus,
+  Tags,
   ClipboardList,
   LogOut,
   Wallet,
@@ -22,6 +25,11 @@ const MENU_ITEMS = [
     id: "products",
     label: "Quản lý sản phẩm",
     icon: PackagePlus,
+  },
+  {
+    id: "categories",
+    label: "Quản lý danh mục",
+    icon: Tags,
   },
   {
     id: "orders",
@@ -262,6 +270,7 @@ export default function AdminDashboard({ onLogout }) {
           <h2 className="mt-2 text-2xl font-bold md:text-3xl">
             {activePage === "overview" && "Tổng quan hệ thống"}
             {activePage === "products" && "Quản lý sản phẩm"}
+            {activePage === "categories" && "Quản lý danh mục"}
             {activePage === "orders" && "Quản lý đơn hàng"}
           </h2>
 
@@ -273,50 +282,11 @@ export default function AdminDashboard({ onLogout }) {
         {/* TRANG TỔNG QUAN */}
         {activePage === "overview" && (
           <>
+            <AnalyticsPanel />
             {/* Thống kê: chưa có dữ liệu API */}
 
             {/* Thống kê dữ liệu thật */}
-            <section className="grid gap-4 sm:grid-cols-3">
-              {[
-                {
-                  name: "Sản phẩm",
-                  value: stats.products,
-                  icon: Coffee,
-                  note: "Tổng sản phẩm trong hệ thống",
-                },
-                {
-                  name: "Đơn hàng",
-                  value: stats.orders,
-                  icon: ClipboardList,
-                  note: "Tổng đơn đã tiếp nhận",
-                },
-                {
-                  name: "Giá trị đơn hoàn thành",
-                  value: stats.revenue.toLocaleString("vi-VN") + " đ",
-                  icon: Wallet,
-                  note: "Tạm tính, chưa đối soát thanh toán",
-                },
-              ].map((item) => {
-                const Icon = item.icon;
-
-                return (
-                  <div
-                    key={item.name}
-                    className="rounded-2xl border border-[#E9DCCF] bg-white p-6"
-                  >
-                    <Icon size={26} className="text-[#92745C]" />
-
-                    <p className="mt-4 text-3xl font-bold text-[#6B4F3A]">
-                      {statsLoading ? "..." : item.value}
-                    </p>
-
-                    <p className="mt-2 text-sm text-[#92745C]">{item.name}</p>
-
-                    <p className="mt-1 text-xs text-[#B09A85]">{item.note}</p>
-                  </div>
-                );
-              })}
-            </section>
+            
 
             {/* Hiển thị lỗi nếu API chưa hoạt động */}
             {statsError && (
@@ -373,6 +343,9 @@ export default function AdminDashboard({ onLogout }) {
 
         {/* Trang quản lý sản phẩm thật */}
         {activePage === "products" && <ProductsPage />}
+
+        {/* Trang quản lý danh mục */}
+        {activePage === "categories" && <CategoriesPage />}
 
         {/* TRANG ĐƠN HÀNG - SẼ TRIỂN KHAI SAU */}
         {/* Trang quản lý đơn hàng thật */}
