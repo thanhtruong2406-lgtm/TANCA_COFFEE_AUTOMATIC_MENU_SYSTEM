@@ -1,6 +1,5 @@
-
 // Đường dẫn ảnh nền của trang Home
-const BACKGROUND_IMAGE = "public/images/ST1/intro/ST1_Home_BG.png";
+const BACKGROUND_IMAGE = "/images/ST1/intro/ST1_Home_BG.png";
 
 // Component chịu trách nhiệm hiển thị background
 function HomeBackground() {
