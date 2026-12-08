@@ -1,4 +1,3 @@
-
 import { Router } from "express";
 import multer from "multer";
 import sharp from "sharp";
@@ -12,9 +11,9 @@ import { requireAdmin } from "./admin-auth.mjs";
 const router = Router();
 
 // Thư mục lưu hình ảnh trên server
-export const UPLOAD_DIR = fileURLToPath(
-  new URL("./uploads/", import.meta.url)
-);
+export const UPLOAD_DIR = process.env.TANCA_DATA_DIR
+  ? join(process.env.TANCA_DATA_DIR, "uploads")
+  : fileURLToPath(new URL("./uploads/", import.meta.url));
 
 mkdirSync(UPLOAD_DIR, { recursive: true });
 
@@ -26,16 +25,10 @@ const upload = multer({
     files: 1,
   },
   fileFilter(req, file, callback) {
-    const allowed = [
-      "image/jpeg",
-      "image/png",
-      "image/webp",
-    ];
+    const allowed = ["image/jpeg", "image/png", "image/webp"];
 
     if (!allowed.includes(file.mimetype)) {
-      return callback(
-        new Error("Chỉ chấp nhận ảnh JPG, PNG hoặc WEBP")
-      );
+      return callback(new Error("Chỉ chấp nhận ảnh JPG, PNG hoặc WEBP"));
     }
 
     callback(null, true);

@@ -1,5 +1,5 @@
 import express from "express";
-
+import { randomBytes } from "node:crypto";
 import tancaChatRouter from "./tanca-chat.mjs";
 import categoriesRouter from "./categories.mjs"; // TANCA_CATEGORY_MANAGER_V1
 import dotenv from "dotenv";
@@ -9,9 +9,7 @@ import { fileURLToPath } from "node:url";
 import productRouter from "./products.mjs";
 import tancaV2Router from "./tanca-orders-v2.mjs";
 import ordersRouter from "./orders.mjs";
-import uploadImagesRouter, {
-  UPLOAD_DIR,
-} from "./upload-images.mjs";
+import uploadImagesRouter, { UPLOAD_DIR } from "./upload-images.mjs";
 
 // Đọc cấu hình từ server/.env
 dotenv.config({
@@ -41,7 +39,9 @@ const API_KEY = process.env.MINDX_API_KEY;
 const MINDX_URL = "https://mindx-mockup-server.vercel.app/api/resources/order";
 
 if (!API_KEY) {
-  throw new Error("Thiếu MINDX_API_KEY trong server/.env");
+  console.warn(
+    "MINDX_API_KEY chưa được cấu hình. API MindX tạm thời không khả dụng.",
+  );
 }
 
 // Kiểm tra API TANCA
@@ -51,6 +51,11 @@ app.get("/api/health", (req, res) => {
 
 // Nhận đơn từ React và lưu sang MindX
 app.post("/api/orders", async (req, res) => {
+  if (!API_KEY) {
+    return res.status(503).json({
+      message: "Dịch vụ MindX chưa được cấu hình.",
+    });
+  }
   try {
     const { customer, items, total, paymentMethod } = req.body;
 
