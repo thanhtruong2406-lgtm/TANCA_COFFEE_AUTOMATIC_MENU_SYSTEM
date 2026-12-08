@@ -31,3 +31,23 @@ dist-ssr
 
 # Backend secrets
 /server/.env
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Node and build
+node_modules/
+dist/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Database and uploads
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.db
+server/uploads/

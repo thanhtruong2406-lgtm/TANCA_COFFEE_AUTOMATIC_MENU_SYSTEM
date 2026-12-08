@@ -19,12 +19,14 @@ function PaymentQR({ amount, fullAmount, isDeposit = false, orderCode }) {
     () => `TANCA${Date.now().toString(36).toUpperCase()}`
   );
 
-  const transferNote = String(
-    orderCode ? `TANCA ${orderCode}` : temporaryCode
-  )
+  // Nội dung CK ngắn gọn (tối đa 12 ký tự).
+  // Lấy phần cuối của mã đơn để giữ phần thường biến đổi giữa các đơn.
+  // LƯU Ý: Nếu backend đối chiếu giao dịch theo mã đầy đủ, cần đồng bộ
+  // chính xác giá trị transferNote ở cả backend và phía ngân hàng.
+  const transferNote = String(orderCode || temporaryCode)
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, "")
-    .slice(0, 50);
+    .slice(-12);
 
   const total = Number(amount);
   const fullTotal = Number(fullAmount ?? amount);
@@ -100,9 +102,11 @@ function PaymentQR({ amount, fullAmount, isDeposit = false, orderCode }) {
               <strong>{formatVND(remainingAmount)}</strong>
             </div>
           )}
-          <div className="flex justify-between gap-2">
-            <span>Nội dung chuyển khoản:</span>
-            <strong>{transferNote}</strong>
+          <div className="flex min-w-0 justify-between gap-2">
+            <span className="shrink-0">Nội dung chuyển khoản:</span>
+            <strong className="min-w-0 text-right break-all">
+              {transferNote}
+            </strong>
           </div>
         </div>
       </div>
@@ -110,7 +114,7 @@ function PaymentQR({ amount, fullAmount, isDeposit = false, orderCode }) {
   }
 
   return (
-    <div className="mt-3 rounded-2xl border border-[#E0CDB8] bg-[#FFF9F1] p-4 text-[#6B4F3A]">
+    <div className="mt-3 min-w-0 max-w-full rounded-2xl border border-[#E0CDB8] bg-[#FFF9F1] p-4 text-[#6B4F3A]">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E0CDB8]/70 pb-2.5">
         <div>
           <h3 className="font-handwritten text-2xl font-bold leading-none">
@@ -129,7 +133,7 @@ function PaymentQR({ amount, fullAmount, isDeposit = false, orderCode }) {
       </div>
 
       {/* Ảnh QR được tạo theo đúng số tiền */}
-      <div className="mt-3.5 flex flex-col items-center gap-4 sm:flex-row sm:items-center">
+      <div className="mt-3.5 flex min-w-0 flex-col items-center gap-4 sm:flex-row sm:items-center">
         <div className="w-44 shrink-0 sm:w-48">
           {!imageError ? (
             <img
@@ -156,7 +160,7 @@ function PaymentQR({ amount, fullAmount, isDeposit = false, orderCode }) {
 
           <div className="flex justify-between gap-2">
             <span className="text-brown/70">Chủ TK</span>
-            <strong className="text-right">{accountName}</strong>
+            <strong className="min-w-0 break-words text-right">{accountName}</strong>
           </div>
 
           <div className="flex justify-between gap-2">
@@ -178,9 +182,14 @@ function PaymentQR({ amount, fullAmount, isDeposit = false, orderCode }) {
             </div>
           )}
 
-          <div className="flex justify-between gap-2">
-            <span className="text-brown/70">Nội dung CK</span>
-            <strong className="text-right">{transferNote}</strong>
+          <div className="flex min-w-0 justify-between gap-2">
+            <span className="shrink-0 text-brown/70">Nội dung CK</span>
+            <strong
+              className="min-w-0 flex-1 break-all text-right"
+              style={{ overflowWrap: "anywhere" }}
+            >
+              {transferNote}
+            </strong>
           </div>
         </div>
       </div>
