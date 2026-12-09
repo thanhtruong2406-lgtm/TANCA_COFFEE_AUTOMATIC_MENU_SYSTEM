@@ -15,10 +15,10 @@
 
   Thông tin                   Nội dung
   --------------------------- ---------------------------------
-  **Website**                 `DÁN_LINK_WEBSITE_DEMO_VÀO_ĐÂY`
-  **Trang đăng nhập Admin**   `DÁN_LINK_WEBSITE/admin/login`
-  **Tài khoản Admin**         `NHẬP_TÀI_KHOẢN_ADMIN`
-  **Mật khẩu Admin**          `NHẬP_MẬT_KHẨU_ADMIN`
+ **Website** | [Truy cập TANCA Coffee](https://tanca-coffee-automatic-menu-system-gilt.vercel.app) |
+|**Trang đăng nhập Admin** | [Đăng nhập tại đây](https://tanca-coffee-automatic-menu-system-gilt.vercel.app/admin/login) |
+  **Tài khoản Admin**         | `tanca_admin` |
+  **Mật khẩu Admin**          | `TNHLC@246696` |
 
 **Cách vào trang kiểm thử:**
 
